@@ -1,0 +1,100 @@
+# Premier control plane d'un cluster de production, trois zones, kubeadm v1.37.
+# À adapter : adresses, noms DNS, tailles. Validation : ../valider.sh
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+bootstrapTokens:
+  - ttl: 1h0m0s                          # un jeton par lot de machines, jamais permanent
+    usages: [signing, authentication]
+    groups: [system:bootstrappers:kubeadm:default-node-token]
+nodeRegistration:
+  criSocket: unix:///run/containerd/containerd.sock
+patches: { directory: /etc/kubernetes/patches }
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+clusterName: production-a
+kubernetesVersion: v1.37.4                # version exacte, jamais "stable"
+controlPlaneEndpoint: "api.k8s.example.com:6443"   # un nom DNS, vers le load balancer
+imageRepository: registre.example.com/k8s           # miroir interne de registry.k8s.io
+encryptionAlgorithm: ECDSA-P256
+networking:
+  podSubnet: 10.128.0.0/14                # 1 024 nœuds en /24
+  serviceSubnet: 10.96.0.0/16
+  dnsDomain: cluster.local
+apiServer:
+  certSANs: [api.k8s.example.com]
+  extraArgs:
+    # Qui entre, et par où
+    - { name: authentication-config, value: /etc/kubernetes/production/authentification.yaml }
+    - { name: service-account-extend-token-expiration, value: "false" }
+    - { name: tls-min-version, value: VersionTLS13 }
+    # Ce qui est accepté
+    - { name: enable-admission-plugins, value: "NodeRestriction,DenyServiceExternalIPs" }
+    - { name: admission-control-config-file, value: /etc/kubernetes/production/admission.yaml }
+    # Ce qui est conservé
+    - { name: encryption-provider-config, value: /etc/kubernetes/production/chiffrement.yaml }
+    - { name: encryption-provider-config-automatic-reload, value: "true" }
+    - { name: audit-policy-file, value: /etc/kubernetes/production/audit.yaml }
+    - { name: audit-log-path, value: /var/log/kubernetes/audit.log }
+    - { name: audit-log-maxage, value: "30" }
+    - { name: audit-log-maxsize, value: "200" }
+    - { name: audit-log-maxbackup, value: "10" }
+    # Haute disponibilité
+    - { name: goaway-chance, value: "0.001" }
+    - { name: shutdown-delay-duration, value: 20s }
+    - { name: profiling, value: "false" }
+  extraVolumes:
+    - name: production
+      hostPath: /etc/kubernetes/production
+      mountPath: /etc/kubernetes/production
+      readOnly: true
+      pathType: Directory
+    - { name: audit, hostPath: /var/log/kubernetes, mountPath: /var/log/kubernetes,
+        pathType: DirectoryOrCreate }
+    - { name: kms, hostPath: /run/kms, mountPath: /run/kms, pathType: DirectoryOrCreate }
+controllerManager:
+  extraArgs:
+    - { name: terminated-pod-gc-threshold, value: "1000" }   # 12 500 par défaut, tous dans etcd
+    - { name: profiling, value: "false" }
+scheduler:
+  extraArgs:
+    - { name: profiling, value: "false" }
+etcd:
+  local:
+    dataDir: /var/lib/etcd                 # point de montage d'un disque NVMe dédié
+    extraArgs:
+      - { name: quota-backend-bytes, value: "8589934592" }
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+cgroupDriver: systemd
+# Identité et réseau
+serverTLSBootstrap: true                   # certificat serveur signé par la CA du cluster
+rotateCertificates: true
+tlsMinVersion: VersionTLS13
+readOnlyPort: 0
+# Isolement
+seccompDefault: true
+podPidsLimit: 4096
+# Images et journaux
+serializeImagePulls: false
+maxParallelImagePulls: 5
+imageMaximumGCAge: 336h                    # une image inutilisée depuis 14 jours est supprimée
+containerLogMaxSize: 50Mi
+containerLogMaxFiles: 3
+# Place réservée à la machine : sans elle, vos pods affament le kubelet
+systemReserved: { cpu: 200m, memory: 512Mi, ephemeral-storage: 2Gi, pid: "2000" }
+kubeReserved: { cpu: 200m, memory: 1Gi, ephemeral-storage: 2Gi, pid: "2000" }
+evictionHard:
+  memory.available: 500Mi
+  nodefs.available: "10%"
+  nodefs.inodesFree: "5%"
+  imagefs.available: "15%"
+  imagefs.inodesFree: "5%"
+# Arrêt propre de la machine
+shutdownGracePeriod: 60s
+shutdownGracePeriodCriticalPods: 20s
+---
+apiVersion: kubeproxy.config.k8s.io/v1alpha1
+kind: KubeProxyConfiguration
+mode: nftables                             # noyau 5.13 ou plus récent

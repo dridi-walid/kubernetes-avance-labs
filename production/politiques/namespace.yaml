@@ -1,0 +1,49 @@
+# Un namespace de production naît avec ses garde-fous.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: paiement-prod
+  labels:
+    env: production
+    equipe: paiement
+    app.kubernetes.io/part-of: paiement
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.37   # figée : un upgrade ne casse rien
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: refus-par-defaut, namespace: paiement-prod }
+spec: { podSelector: {}, policyTypes: [Ingress, Egress] }
+---
+# Sans cette règle, le refus par défaut coupe aussi le DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: dns, namespace: paiement-prod }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: { name: budget, namespace: paiement-prod }
+spec:
+  hard:
+    requests.cpu: "40"
+    requests.memory: 160Gi
+    limits.memory: 160Gi
+    count/pods: "300"          # protège aussi etcd
+    services.loadbalancers: "2"
+---
+apiVersion: v1
+kind: LimitRange
+metadata: { name: defauts, namespace: paiement-prod }
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 100m, memory: 128Mi }
+      default: { memory: 256Mi }             # pas de limite CPU par défaut, volontairement

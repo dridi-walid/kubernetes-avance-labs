@@ -1,0 +1,31 @@
+# Cluster partagé par les chapitres 1 et 2 : 1 control plane + 3 workers,
+# chaque worker dans une "zone" différente, audit activé, kube-proxy en nftables.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking:
+  kubeProxyMode: nftables
+nodes:
+  - role: control-plane
+    extraMounts:
+      - hostPath: __ROOT__/clusters/audit
+        containerPath: /etc/kubernetes/audit
+        readOnly: true
+    kubeadmConfigPatches:
+      - |
+        apiVersion: kubeadm.k8s.io/v1beta4
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            - { name: audit-policy-file, value: /etc/kubernetes/audit/policy.yaml }
+            - { name: audit-log-path, value: /var/log/kubernetes/audit.log }
+            - { name: audit-log-maxsize, value: "50" }
+            - { name: audit-log-maxbackup, value: "2" }
+          extraVolumes:
+            - { name: audit-policy, hostPath: /etc/kubernetes/audit, mountPath: /etc/kubernetes/audit, readOnly: true, pathType: Directory }
+            - { name: audit-logs, hostPath: /var/log/kubernetes, mountPath: /var/log/kubernetes, pathType: DirectoryOrCreate }
+  - role: worker
+    labels: { topology.kubernetes.io/zone: zone-a }
+  - role: worker
+    labels: { topology.kubernetes.io/zone: zone-b }
+  - role: worker
+    labels: { topology.kubernetes.io/zone: zone-c }

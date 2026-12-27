@@ -1,0 +1,25 @@
+# Humains par OIDC, anonymes limités aux sondes et à la découverte de kubeadm.
+apiVersion: apiserver.config.k8s.io/v1
+kind: AuthenticationConfiguration
+anonymous:
+  enabled: true
+  conditions:
+    - path: /livez
+    - path: /readyz
+    - path: /healthz
+    - path: /api/v1/namespaces/kube-public/configmaps/cluster-info
+jwt:
+  - issuer:
+      url: https://sso.example.com/realms/entreprise
+      audiences: [kubernetes-production]
+    claimValidationRules:
+      - expression: "claims.email_verified == true"
+        message: "adresse non vérifiée"
+      - expression: "claims.exp - claims.iat <= 3600"
+        message: "jeton de plus d'une heure refusé"
+    claimMappings:
+      username: { expression: "'oidc:' + claims.email" }
+      groups: { expression: "claims.groups.map(g, 'oidc:' + g)" }
+    userValidationRules:
+      - expression: "!user.username.startsWith('system:')"
+        message: "préfixe réservé"

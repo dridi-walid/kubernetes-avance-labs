@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: binpack, namespace: lab-24 }
+---
+# Les droits du scheduler standard...
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: lab-24-binpack-scheduler }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:kube-scheduler" }
+subjects: [{ kind: ServiceAccount, name: binpack, namespace: lab-24 }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: lab-24-binpack-volumes }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:volume-scheduler" }
+subjects: [{ kind: ServiceAccount, name: binpack, namespace: lab-24 }]
+---
+# ...et un bail d'élection dans notre namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: binpack-bail, namespace: lab-24 }
+rules:
+  - { apiGroups: [coordination.k8s.io], resources: [leases], verbs: [create, get, list, watch, update] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: binpack-bail, namespace: lab-24 }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: binpack-bail }
+subjects: [{ kind: ServiceAccount, name: binpack, namespace: lab-24 }]
+---
+# Lecture de la configuration d'authentification déléguée (kube-system).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: lab-24-binpack-auth, namespace: kube-system }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: extension-apiserver-authentication-reader }
+subjects: [{ kind: ServiceAccount, name: binpack, namespace: lab-24 }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: binpack, namespace: lab-24 }
+data:
+  config.yaml: |
+    apiVersion: kubescheduler.config.k8s.io/v1
+    kind: KubeSchedulerConfiguration
+    leaderElection:
+      leaderElect: true
+      resourceNamespace: lab-24
+      resourceName: binpack-scheduler
+    profiles:
+      - schedulerName: binpack
+        plugins:
+          score:
+            disabled:
+              - name: NodeResourcesBalancedAllocation   # tire vers l'équilibre
+              - name: PodTopologySpread                 # idem, via ses contraintes par défaut
+              - name: NodeResourcesFit
+            enabled:
+              - name: NodeResourcesFit
+                weight: 10
+        pluginConfig:
+          - name: NodeResourcesFit
+            args:
+              scoringStrategy:
+                type: MostAllocated                     # le nœud le plus rempli gagne
+                resources: [{ name: cpu, weight: 1 }, { name: memory, weight: 1 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: binpack-scheduler, namespace: lab-24 }
+spec:
+  replicas: 1                     # 2 ou 3 en production, le bail élit un leader
+  selector: { matchLabels: { app: binpack-scheduler } }
+  template:
+    metadata: { labels: { app: binpack-scheduler } }
+    spec:
+      serviceAccountName: binpack
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: kube-scheduler
+          image: registry.k8s.io/kube-scheduler:v1.37.0
+          command: [kube-scheduler, --config=/etc/scheduler/config.yaml, --v=2]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          readinessProbe: { httpGet: { path: /readyz, port: 10259, scheme: HTTPS }, periodSeconds: 2 }
+          resources:
+            requests: { cpu: 20m, memory: 48Mi }
+            limits: { memory: 128Mi }
+          volumeMounts: [{ name: config, mountPath: /etc/scheduler, readOnly: true }]
+      volumes: [{ name: config, configMap: { name: binpack } }]

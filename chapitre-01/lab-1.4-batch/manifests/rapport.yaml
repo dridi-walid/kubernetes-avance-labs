@@ -1,0 +1,24 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: rapport, namespace: lab-14 }
+spec:
+  schedule: "30 2 * * 1-5"
+  timeZone: Europe/Paris          # sinon : fuseau du kube-controller-manager
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600    # ne rattrape pas un départ manqué de plus de 10 min
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: rapport
+              image: busybox:1.38.0
+              command: ["sh", "-c", "echo rapport du `date -u +%F`"]
+              resources:
+                requests: { cpu: 10m, memory: 8Mi }
+                limits: { memory: 32Mi }

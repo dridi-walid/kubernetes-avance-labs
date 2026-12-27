@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: app, namespace: lab-21 }
+spec:
+  replicas: 6
+  selector: { matchLabels: { app: app } }
+  template:
+    metadata: { labels: { app: app } }
+    spec:
+      schedulerName: bash-scheduler      # le scheduler par défaut ignore ces pods
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10.2
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { memory: 16Mi }

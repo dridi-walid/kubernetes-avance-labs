@@ -1,0 +1,16 @@
+# Nœud de travail d'un pool dédié. Le label et le taint existent dès la première seconde.
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+discovery:
+  bootstrapToken:
+    apiServerEndpoint: "api.k8s.example.com:6443"
+    token: "abcdef.0123456789abcdef"                       # valable une heure
+    caCertHashes: ["sha256:0000000000000000000000000000000000000000000000000000000000000000"]
+nodeRegistration:
+  criSocket: unix:///run/containerd/containerd.sock
+  taints:
+    - { key: example.com/verification, effect: NoSchedule }   # retiré après les tests
+    - { key: pool, value: calcul, effect: NoSchedule }
+  kubeletExtraArgs:
+    - name: node-labels
+      value: "pool=calcul,topology.kubernetes.io/zone=zone-a"

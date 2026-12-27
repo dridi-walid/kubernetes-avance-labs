@@ -1,0 +1,60 @@
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+certificateKey: __CERTKEY__             # chiffre les certificats partagés entre control planes
+bootstrapTokens:
+  - token: __TOKEN__
+    ttl: 1h0m0s                         # court : un jeton d'amorçage est un secret
+    usages: [signing, authentication]
+    groups: [system:bootstrappers:kubeadm:default-node-token]
+localAPIEndpoint: { advertiseAddress: __IP__, bindPort: 6443 }
+nodeRegistration:
+  criSocket: unix:///run/containerd/containerd.sock
+  kubeletExtraArgs: [{ name: node-ip, value: __IP__ }]
+  ignorePreflightErrors: __IGNORE__     # propre au lab : nos machines sont des conteneurs
+patches: { directory: /root/patches }   # CoreDNS hors du control plane, dès l'installation
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+clusterName: ha
+kubernetesVersion: __VERSION__
+# LE paramètre à ne pas oublier : une adresse stable, jamais l'IP d'un nœud.
+controlPlaneEndpoint: "__LB__:6443"
+encryptionAlgorithm: ECDSA-P256
+certificateValidityPeriod: 8760h0m0s
+caCertificateValidityPeriod: 87600h0m0s
+networking: { podSubnet: 10.244.0.0/16, serviceSubnet: 10.96.0.0/16, dnsDomain: cluster.local }
+apiServer:
+  certSANs: ["__LB__", localhost, 127.0.0.1]
+  extraArgs:
+    - { name: goaway-chance, value: "0.001" }            # rééquilibre les connexions HTTP/2 longues
+    - { name: shutdown-delay-duration, value: 10s }      # /readyz échoue avant l'arrêt réel
+    - { name: profiling, value: "false" }
+controllerManager:
+  extraArgs:
+    - { name: profiling, value: "false" }
+scheduler:
+  extraArgs:
+    - { name: profiling, value: "false" }
+etcd:
+  local:
+    dataDir: /var/lib/etcd                               # disque dédié en production
+    extraArgs:
+      - { name: quota-backend-bytes, value: "8589934592" }  # 8 Gio, le maximum conseillé
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+cgroupDriver: systemd
+maxParallelImagePulls: 5
+serializeImagePulls: false
+shutdownGracePeriod: 60s
+shutdownGracePeriodCriticalPods: 20s
+# --- propre au lab : conteneurs imbriqués sur un disque partagé ---
+cgroupRoot: /kubelet
+failSwapOn: false
+imageGCHighThresholdPercent: 100
+evictionHard: { nodefs.available: "0%", nodefs.inodesFree: "0%", imagefs.available: "0%" }
+---
+apiVersion: kubeproxy.config.k8s.io/v1alpha1
+kind: KubeProxyConfiguration
+mode: nftables
+conntrack: { maxPerCore: 0 }            # propre au lab : sysctl partagé avec l'hôte

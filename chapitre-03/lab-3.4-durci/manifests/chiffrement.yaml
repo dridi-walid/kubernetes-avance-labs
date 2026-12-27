@@ -1,0 +1,8 @@
+apiVersion: apiserver.config.k8s.io/v1
+kind: EncryptionConfiguration
+resources:
+  - resources: [secrets]
+    providers:
+      - secretbox:                 # la première entrée chiffre les écritures
+          keys: [{ name: cle1, secret: "__CLE__" }]
+      - identity: {}               # permet de lire les anciens Secrets en clair ; à retirer ensuite

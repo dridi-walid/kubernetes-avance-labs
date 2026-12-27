@@ -1,0 +1,4 @@
+# Ajouté à join.yaml pour un control plane supplémentaire.
+controlPlane:
+  certificateKey: __CERTKEY__
+  localAPIEndpoint: { advertiseAddress: __IP__, bindPort: 6443 }

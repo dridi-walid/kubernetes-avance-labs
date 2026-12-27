@@ -1,0 +1,6 @@
+# Ce qu'un autoscaler déclarerait : un seul champ, spec.replicas.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: web, namespace: lab-11 }
+spec:
+  replicas: 4

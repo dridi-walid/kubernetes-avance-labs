@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: bavard, namespace: lab-23 }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: lab-23-bavard }
+rules:
+  - { apiGroups: [""], resources: [pods, secrets], verbs: [get, list] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: lab-23-bavard }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: lab-23-bavard }
+subjects: [{ kind: ServiceAccount, name: bavard, namespace: lab-23 }]
+---
+# Un couloir étroit : une part sur l'ensemble, aucun emprunt aux voisins.
+apiVersion: flowcontrol.apiserver.k8s.io/v1
+kind: PriorityLevelConfiguration
+metadata: { name: lab-23-etroit }
+spec:
+  type: Limited
+  limited:
+    nominalConcurrencyShares: 1
+    borrowingLimitPercent: 0
+    lendablePercent: 0
+    limitResponse: { type: Reject }
+---
+apiVersion: flowcontrol.apiserver.k8s.io/v1
+kind: FlowSchema
+metadata: { name: lab-23-bavard }
+spec:
+  matchingPrecedence: 1000          # avant "service-accounts" (9000)
+  priorityLevelConfiguration: { name: lab-23-etroit }
+  distinguisherMethod: { type: ByUser }
+  rules:
+    - subjects: [{ kind: ServiceAccount, serviceAccount: { name: bavard, namespace: lab-23 } }]
+      resourceRules:
+        - { apiGroups: ["*"], resources: ["*"], verbs: ["*"],
+            namespaces: ["*"], clusterScope: true }

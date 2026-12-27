@@ -1,0 +1,25 @@
+# Répartition stricte : une réplique par nœud et par zone, jamais deux ensemble.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: api, namespace: lab-22 }
+spec:
+  replicas: 3
+  selector: { matchLabels: { app: api } }
+  template:
+    metadata: { labels: { app: api } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      topologySpreadConstraints:
+        - maxSkew: 1
+          minDomains: 3                      # exige trois zones, même vides
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor            # ignore les nœuds dont le taint n'est pas toléré
+          labelSelector: { matchLabels: { app: api } }
+          matchLabelKeys: [pod-template-hash]
+      tolerations:                           # sursis de 5 s en cas de NoExecute
+        - { key: maintenance, operator: Exists, effect: NoExecute, tolerationSeconds: 5 }
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10.2
+          resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 16Mi } }

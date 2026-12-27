@@ -1,0 +1,13 @@
+# kubeadm upgrade apply --config upgrade.yaml v1.38.x   (premier control plane)
+# kubeadm upgrade node  --config upgrade.yaml           (tous les autres nœuds)
+# Sans "patches", la mise à niveau efface vos corrections sur CoreDNS et les pods statiques.
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: UpgradeConfiguration
+apply:
+  certificateRenewal: true
+  etcdUpgrade: true
+  patches: { directory: /etc/kubernetes/patches }
+node:
+  certificateRenewal: true
+  etcdUpgrade: true
+  patches: { directory: /etc/kubernetes/patches }

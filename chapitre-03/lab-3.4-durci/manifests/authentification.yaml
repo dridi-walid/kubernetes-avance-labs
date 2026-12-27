@@ -1,0 +1,15 @@
+apiVersion: apiserver.config.k8s.io/v1
+kind: AuthenticationConfiguration
+anonymous:
+  enabled: true
+  conditions:                      # tout autre chemin anonyme reçoit 401
+    - path: /livez                 # sondes des pods statiques kubeadm
+    - path: /readyz                # sondes et load balancer
+    - path: /healthz
+    - path: /api/v1/namespaces/kube-public/configmaps/cluster-info   # découverte par kubeadm join
+# En production, ajoutez ici votre fournisseur OIDC :
+# jwt:
+#   - issuer: { url: https://sso.example.com, audiences: [kubernetes] }
+#     claimMappings:
+#       username: { claim: email, prefix: "oidc:" }
+#       groups:   { claim: groups, prefix: "oidc:" }

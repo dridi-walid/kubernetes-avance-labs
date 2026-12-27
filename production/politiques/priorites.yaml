@@ -1,0 +1,26 @@
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: { name: critique }
+value: 1000000
+description: "Chemin de paiement et authentification. Accord de la plateforme requis."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: { name: standard }
+value: 100000
+globalDefault: true
+description: "Valeur par défaut."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: { name: lot }
+value: 1000
+preemptionPolicy: Never            # attend son tour, ne chasse personne
+description: "Traitements par lots."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: { name: ballon }
+value: -10
+preemptionPolicy: Never
+description: "Pods vides qui réservent de la place pour l'autoscaler."

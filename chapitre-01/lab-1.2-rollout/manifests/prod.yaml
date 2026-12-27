@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: prod, namespace: lab-12 }
+spec:
+  replicas: 3
+  minReadySeconds: 3              # un pod doit rester prêt 3 s avant de compter
+  progressDeadlineSeconds: 120    # au-delà, le rollout est déclaré en échec
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector: { matchLabels: { app: prod } }
+  template:
+    metadata: { labels: { app: prod } }
+    spec:
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app: prod } }
+          matchLabelKeys: [pod-template-hash]
+      containers:
+        - name: web
+          image: nginx:1.30.9-alpine
+          command: ["sh", "-c", "sleep 5; exec nginx -g 'daemon off;'"]
+          ports: [{ name: http, containerPort: 80 }]
+          startupProbe:                       # laisse le temps de démarrer
+            httpGet: { path: /, port: http }
+            periodSeconds: 1
+            failureThreshold: 30
+          readinessProbe:                     # entre et sort du Service
+            httpGet: { path: /, port: http }
+            periodSeconds: 2
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }           # laisse kube-proxy retirer l'endpoint
+          resources:
+            requests: { cpu: 20m, memory: 16Mi }
+            limits: { memory: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: prod, namespace: lab-12 }
+spec:
+  selector: { app: prod }
+  ports: [{ port: 80, targetPort: http }]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: prod, namespace: lab-12 }
+spec:
+  maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow     # un pod cassé ne bloque pas un drain
+  selector: { matchLabels: { app: prod } }

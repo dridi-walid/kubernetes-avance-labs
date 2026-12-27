@@ -1,0 +1,6 @@
+# Demandes réalistes pour un API server de production (250m de CPU par défaut).
+spec:
+  containers:
+    - name: kube-apiserver
+      resources:
+        requests: { cpu: "2", memory: 8Gi }

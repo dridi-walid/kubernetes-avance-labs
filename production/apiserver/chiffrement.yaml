@@ -1,0 +1,12 @@
+# Chiffrement au repos avec une clé gardée par votre KMS (KMS v2).
+apiVersion: apiserver.config.k8s.io/v1
+kind: EncryptionConfiguration
+resources:
+  - resources: [secrets]
+    providers:
+      - kms:
+          apiVersion: v2
+          name: kms-production
+          endpoint: unix:///run/kms/kms.sock   # greffon KMS, un par control plane
+          timeout: 3s
+      - identity: {}                           # à retirer une fois tous les Secrets réécrits

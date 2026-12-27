@@ -1,0 +1,15 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: __NOM__, namespace: lab-24 }
+spec:
+  replicas: 6
+  selector: { matchLabels: { app: __NOM__ } }
+  template:
+    metadata: { labels: { app: __NOM__ } }
+    spec:
+      schedulerName: __SCHEDULER__
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10.2
+          resources: { requests: { cpu: 100m, memory: 32Mi }, limits: { memory: 32Mi } }

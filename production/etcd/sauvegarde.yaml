@@ -1,0 +1,39 @@
+# Sauvegarde d'etcd toutes les heures, vérifiée puis envoyée hors du cluster.
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: etcd-sauvegarde, namespace: kube-system }
+spec:
+  schedule: "17 * * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 900
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 86400
+      template:
+        spec:
+          restartPolicy: Never
+          hostNetwork: true                     # etcd n'écoute que sur l'hôte
+          priorityClassName: system-cluster-critical
+          nodeSelector: { node-role.kubernetes.io/control-plane: "" }
+          tolerations: [{ key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule }]
+          initContainers:
+            - name: snapshot
+              image: registry.k8s.io/etcd:3.7.0-0
+              command: [etcdctl, --endpoints=https://127.0.0.1:2379, --cacert=/pki/ca.crt, --cert=/pki/healthcheck-client.crt,
+                        --key=/pki/healthcheck-client.key, snapshot, save, /copie/etcd.db]
+              volumeMounts: [{ name: pki, mountPath: /pki, readOnly: true }, { name: copie, mountPath: /copie }]
+            - name: verification                # un fichier illisible n'est pas une sauvegarde
+              image: registry.k8s.io/etcd:3.7.0-0
+              command: [etcdutl, snapshot, status, /copie/etcd.db, --write-out=table]
+              volumeMounts: [{ name: copie, mountPath: /copie }]
+          containers:
+            - name: envoi                       # remplacez par votre outil : compartiment chiffré, autre région
+              image: busybox:1.38.0
+              command: [sh, -c, "sha256sum /copie/etcd.db"]
+              volumeMounts: [{ name: copie, mountPath: /copie, readOnly: true }]
+          volumes:
+            - { name: pki, hostPath: { path: /etc/kubernetes/pki/etcd, type: Directory } }
+            - { name: copie, emptyDir: { sizeLimit: 10Gi } }

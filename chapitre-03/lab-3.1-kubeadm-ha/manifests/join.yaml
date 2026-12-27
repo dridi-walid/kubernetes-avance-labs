@@ -1,0 +1,11 @@
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+discovery:
+  bootstrapToken:
+    apiServerEndpoint: "__LB__:6443"
+    token: __TOKEN__
+    caCertHashes: ["sha256:__CAHASH__"]  # le nœud vérifie l'identité du cluster
+nodeRegistration:
+  criSocket: unix:///run/containerd/containerd.sock
+  kubeletExtraArgs: [{ name: node-ip, value: __IP__ }]
+  ignorePreflightErrors: __IGNORE__

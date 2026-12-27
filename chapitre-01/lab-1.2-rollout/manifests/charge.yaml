@@ -1,0 +1,13 @@
+apiVersion: batch/v1
+kind: Job
+metadata: { name: charge-__CIBLE__, namespace: lab-12 }
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: fortio
+          image: __IMAGE__
+          # Une connexion neuve par requête : aucune erreur masquée par le keep-alive.
+          args: [load, -qps, "100", -c, "8", -t, 35s, -timeout, 2s, -keepalive=false, -allow-initial-errors, "http://__CIBLE__.lab-12"]

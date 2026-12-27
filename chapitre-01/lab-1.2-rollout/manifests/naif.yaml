@@ -1,0 +1,23 @@
+# Volontairement incomplet : c'est le manifeste que l'on trouve partout.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: naif, namespace: lab-12 }
+spec:
+  replicas: 3
+  selector: { matchLabels: { app: naif } }
+  template:
+    metadata: { labels: { app: naif } }
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.30.9-alpine
+          # Simule une application qui met 5 s à démarrer.
+          command: ["sh", "-c", "sleep 5; exec nginx -g 'daemon off;'"]
+          ports: [{ containerPort: 80 }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: naif, namespace: lab-12 }
+spec:
+  selector: { app: naif }
+  ports: [{ port: 80, targetPort: 80 }]

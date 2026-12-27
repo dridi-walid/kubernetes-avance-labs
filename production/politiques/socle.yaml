@@ -1,0 +1,35 @@
+# Règles minimales, exécutées dans l'API server (CEL). Appliquées aux namespaces env=production.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: socle-production }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets]
+  variables:
+    - name: conteneurs                      # initContainers compris
+      expression: >-
+        object.spec.template.spec.containers
+        + object.spec.template.spec.?initContainers.orValue([])
+  validations:
+    - expression: "'equipe' in object.metadata.?labels.orValue({})"
+      message: "le label 'equipe' est obligatoire"
+    - expression: "variables.conteneurs.all(c, 'memory' in c.?resources.?requests.orValue({}))"
+      message: "chaque conteneur doit déclarer requests.memory"
+    - expression: >-
+        variables.conteneurs.all(c, !c.image.endsWith(':latest')
+        && c.image.matches('(@sha256:[0-9a-f]{64}|:[^:/]+)$'))
+      message: "l'image doit porter une version explicite"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: socle-production }
+spec:
+  policyName: socle-production
+  validationActions: [Deny, Audit]          # commencez par [Warn, Audit]
+  matchResources:
+    namespaceSelector: { matchLabels: { env: production } }

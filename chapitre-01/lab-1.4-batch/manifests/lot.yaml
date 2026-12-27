@@ -1,0 +1,28 @@
+apiVersion: batch/v1
+kind: Job
+metadata: { name: lot, namespace: lab-14 }
+spec:
+  completionMode: Indexed
+  completions: 6
+  parallelism: 3
+  backoffLimitPerIndex: 2       # chaque index a son propre budget de tentatives
+  maxFailedIndexes: 2           # au-delà, on arrête tout le lot
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  podReplacementPolicy: Failed  # attend la fin réelle du pod avant de le remplacer
+  podFailurePolicy:
+    rules:
+      - action: FailIndex       # 42 = donnée invalide : réessayer ne sert à rien
+        onExitCodes: { containerName: worker, operator: In, values: [42] }
+      - action: Ignore          # éviction ou drain : ne compte pas comme un échec
+        onPodConditions: [{ type: DisruptionTarget }]
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: worker
+          image: busybox:1.38.0
+          command: ["sh", "-c", "echo index $JOB_COMPLETION_INDEX; [ $JOB_COMPLETION_INDEX = 3 ] && exit 42; sleep 2"]
+          resources:
+            requests: { cpu: 10m, memory: 8Mi }
+            limits: { memory: 32Mi }

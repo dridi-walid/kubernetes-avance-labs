@@ -1,0 +1,29 @@
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+  # 1. Le bruit : rien.
+  - level: None
+    nonResourceURLs: ["/healthz*", "/livez*", "/readyz*", "/metrics", "/version"]
+  - level: None
+    resources: [{ group: coordination.k8s.io, resources: [leases] }, { group: "", resources: [events] }]
+  - level: None
+    users: ["system:kube-scheduler", "system:kube-controller-manager", "system:apiserver"]
+    verbs: [get, list, watch]
+  - level: None
+    userGroups: ["system:nodes"]
+    verbs: [get, list, watch]
+  # 2. Le sensible : qui et quand, jamais le contenu.
+  - level: Metadata
+    resources:
+      - { group: "", resources: [secrets, configmaps, serviceaccounts/token] }
+      - { group: authentication.k8s.io, resources: [tokenreviews] }
+  # 3. L'accès interactif et les droits : avec le détail de la demande.
+  - level: Request
+    resources:
+      - { group: "", resources: [pods/exec, pods/attach, pods/portforward, pods/ephemeralcontainers] }
+  - level: RequestResponse
+    verbs: [create, update, patch, delete]
+    resources: [{ group: rbac.authorization.k8s.io }, { group: admissionregistration.k8s.io }]
+  # 4. Le reste.
+  - level: Metadata

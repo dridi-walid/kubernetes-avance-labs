@@ -1,0 +1,24 @@
+# À garder prêt : isole un client qui sature l'API sans le supprimer.
+# Remplacez le sujet, appliquez, puis lisez apiserver_flowcontrol_rejected_requests_total.
+apiVersion: flowcontrol.apiserver.k8s.io/v1
+kind: PriorityLevelConfiguration
+metadata: { name: astreinte-etroit }
+spec:
+  type: Limited
+  limited:
+    nominalConcurrencyShares: 1
+    borrowingLimitPercent: 0
+    lendablePercent: 0
+    limitResponse: { type: Reject }
+---
+apiVersion: flowcontrol.apiserver.k8s.io/v1
+kind: FlowSchema
+metadata: { name: astreinte-isoler }
+spec:
+  matchingPrecedence: 150                       # avant presque toutes les règles intégrées
+  priorityLevelConfiguration: { name: astreinte-etroit }
+  distinguisherMethod: { type: ByUser }
+  rules:
+    - subjects: [{ kind: ServiceAccount, serviceAccount: { name: a-remplacer, namespace: a-remplacer } }]
+      resourceRules:
+        - { apiGroups: ["*"], resources: ["*"], verbs: ["*"], namespaces: ["*"], clusterScope: true }

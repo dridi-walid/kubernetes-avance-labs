@@ -1,0 +1,40 @@
+# Pool dédié : le taint repousse les intrus, l'affinité retient les ayants droit.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: calcul, namespace: lab-22 }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: calcul } }
+  template:
+    metadata: { labels: { app: calcul } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      tolerations:
+        - { key: pool, operator: Equal, value: calcul, effect: NoSchedule }
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions: [{ key: pool, operator: In, values: [calcul] }]
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10.2
+          resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 16Mi } }
+---
+# Toleration seule, sans affinité : l'erreur classique.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: tolere-seulement, namespace: lab-22 }
+spec:
+  replicas: 4
+  selector: { matchLabels: { app: tolere-seulement } }
+  template:
+    metadata: { labels: { app: tolere-seulement } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      tolerations:
+        - { key: pool, operator: Equal, value: calcul, effect: NoSchedule }
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10.2
+          resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 16Mi } }
