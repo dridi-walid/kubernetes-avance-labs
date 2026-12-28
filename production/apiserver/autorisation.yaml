@@ -1,0 +1,30 @@
+# Qui décide des droits, et dans quel ordre. Option : --authorization-config
+apiVersion: apiserver.config.k8s.io/v1
+kind: AuthorizationConfiguration
+authorizers:
+  - { type: Node, name: node }             # nom imposé, comme rbac plus bas
+  # Avant RBAC, un garde qui peut dire NON, même à ce qu'un rôle accorde.
+  - type: Webhook
+    name: garde
+    webhook:
+      timeout: 2s
+      subjectAccessReviewVersion: v1
+      matchConditionSubjectAccessReviewVersion: v1
+      failurePolicy: Deny              # garde en panne : ces gestes sont refusés
+      authorizedTTL: 60s
+      unauthorizedTTL: 10s
+      connectionInfo:
+        type: KubeConfigFile
+        kubeConfigFile: /etc/kubernetes/config/garde.kubeconfig
+      matchConditions:                 # le garde n'est appelé que si toutes sont vraies
+        # Ni composant, ni ServiceAccount : une panne du garde n'arrête pas le cluster.
+        - expression: "!request.user.startsWith('system:')"
+        # Seulement les gestes dangereux, et seulement en production.
+        - expression: >-
+            has(request.resourceAttributes) &&
+            request.resourceAttributes.namespace.endsWith('-prod')
+        - expression: >-
+            request.resourceAttributes.resource == 'secrets' ||
+            request.resourceAttributes.subresource in
+              ['exec', 'attach', 'portforward', 'ephemeralcontainers']
+  - { type: RBAC, name: rbac }

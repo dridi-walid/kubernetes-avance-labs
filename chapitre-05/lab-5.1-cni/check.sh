@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+. "$(cd "$(dirname "$0")/../.." && pwd)/lib/common.sh"
+use_cluster cni; T="$STATE_DIR/lab-5.1"
+check "sans plug-in, le nœud l'explique lui-même" grep -qiE 'cni plugin not initialized|NetworkPluginNotReady|kubelet is posting ready' "$T/avant"
+check_eq "les trois nœuds sont prêts" 3 "$(kubectl get nodes --no-headers | grep -c ' Ready ')"
+check "le plug-in renvoie une adresse" grep -q '"ips":\[{"' "$T/resultat"
+check_eq "deux pods du même nœud" oui "$(cat "$T/meme")"
+check_eq "deux nœuds, sans route" non "$(cat "$T/autre-avant")"
+check_eq "deux nœuds, avec routes" oui "$(cat "$T/autre-apres")"
+check_eq "vers l'extérieur, sans masquerade" non "$(cat "$T/dehors-avant")"
+check_eq "vers l'extérieur, avec masquerade" oui "$(cat "$T/dehors-apres")"
+check "le DNS du cluster répond" grep -q 'Address: 10.96.0.1' "$T/dns"
+check_eq "la NetworkPolicy n'est pas appliquée" oui "$(cat "$T/politique")"
+check "containerd a bien appelé le plug-in" grep -q 'ADD.*K8S_POD_NAMESPACE=lab-51' "$T/journal"
+finish

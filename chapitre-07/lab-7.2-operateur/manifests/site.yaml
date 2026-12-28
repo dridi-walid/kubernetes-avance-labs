@@ -1,0 +1,7 @@
+apiVersion: lab-72.kav.example/v1
+kind: Site
+metadata: { name: vitrine, namespace: lab-72 }
+spec:
+  domaine: vitrine.example
+  page: Bienvenue
+  replicas: 2

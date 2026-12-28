@@ -1,0 +1,27 @@
+# La cheffe d'équipe gère ses pods et distribue des droits. Elle ne lit pas les Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: cheffe, namespace: lab-43 }
+rules:
+  - { apiGroups: [""], resources: [pods, pods/log], verbs: [get, list, create, delete] }
+  - { apiGroups: [rbac.authorization.k8s.io], resources: [roles, rolebindings], verbs: [get, list, create, update, delete] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: cheffe, namespace: lab-43 }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: cheffe }
+subjects: [{ apiGroup: rbac.authorization.k8s.io, kind: User, name: dalia }]
+---
+# Un rôle composé : il réunit tous les ClusterRole qui portent le label.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: lab-43-lecture }
+aggregationRule:
+  clusterRoleSelectors: [{ matchLabels: { kav.example/ajoute-a: lecture } }]
+rules: []                          # rempli par le controller manager, ne rien écrire ici
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: lab-43-lecture-charges, labels: { kav.example/ajoute-a: lecture } }
+rules:
+  - { apiGroups: ["", apps], resources: [pods, services, deployments], verbs: [get, list, watch] }

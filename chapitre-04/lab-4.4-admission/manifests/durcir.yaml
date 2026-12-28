@@ -1,0 +1,41 @@
+# Complète les pods au lieu de les refuser. Aucun webhook : l'API server évalue le CEL lui-même.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata: { name: lab-44-durcir, labels: { kav.example/protege: "oui" } }
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: IfNeeded       # repasse si un autre plugin ajoute un conteneur
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], operations: [CREATE], resources: [pods] }
+  mutations:
+    # Le pod : utilisateur ordinaire et profil seccomp, sauf si l'équipe a déjà choisi.
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{spec: Object.spec{securityContext: Object.spec.securityContext{
+            runAsNonRoot: true,
+            runAsUser: object.spec.?securityContext.?runAsUser.orValue(65534),
+            seccompProfile: Object.spec.securityContext.seccompProfile{
+              type: object.spec.?securityContext.?seccompProfile.?type
+                .orValue("RuntimeDefault")}}}}
+    # Les conteneurs sans securityContext : aucune capacité, aucune élévation.
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          object.spec.containers.filter(c, !has(c.securityContext)).map(c, JSONPatch{
+            op: "add",
+            path: "/spec/containers/" + string(object.spec.containers.indexOf(c))
+              + "/securityContext",
+            value: Object.spec.containers.securityContext{
+              allowPrivilegeEscalation: false,
+              capabilities:
+                Object.spec.containers.securityContext.capabilities{drop: ["ALL"]}}})
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata: { name: lab-44-durcir, labels: { kav.example/protege: "oui" } }
+spec:
+  policyName: lab-44-durcir
+  matchResources:
+    namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: lab-44 } }

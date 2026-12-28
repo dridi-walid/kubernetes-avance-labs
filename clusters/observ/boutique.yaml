@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: boutique, namespace: __NS__ }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: boutique } }
+  template:
+    metadata: { labels: { app: boutique } }
+    spec:
+      terminationGracePeriodSeconds: 0
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: boutique
+          image: python:3.14.11-alpine
+          command: [python3, -I, /code/boutique.py]
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /sante, port: 8080 }, periodSeconds: 1 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          resources: { requests: { cpu: 50m, memory: 32Mi }, limits: { memory: 128Mi } }
+          volumeMounts: [{ name: code, mountPath: /code, readOnly: true }]
+      volumes: [{ name: code, configMap: { name: boutique } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: boutique, namespace: __NS__ }
+spec:
+  selector: { app: boutique }
+  ports: [{ name: http, port: 8080 }]
+---
+# Des clients qui ne s'arrêtent jamais : 60 requêtes par seconde.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: clients, namespace: __NS__ }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: clients } }
+  template:
+    metadata: { labels: { app: clients } }
+    spec:
+      terminationGracePeriodSeconds: 0
+      automountServiceAccountToken: false
+      containers:
+        - { name: panier, image: "fortio/fortio:1.77.0", args: [load, -quiet, -allow-initial-errors, -nocatchup, -qps, "40", -c, "4", -t, "0", "http://boutique:8080/panier"], resources: { requests: { cpu: 10m, memory: 16Mi } } }
+        - { name: paiement, image: "fortio/fortio:1.77.0", args: [load, -quiet, -allow-initial-errors, -nocatchup, -qps, "20", -c, "4", -t, "0", "http://boutique:8080/paiement"], resources: { requests: { cpu: 10m, memory: 16Mi } } }

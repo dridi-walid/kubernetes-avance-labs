@@ -1,0 +1,69 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: alertmanager, namespace: lab-61 }
+data:
+  alertmanager.yml: |
+    route:
+      receiver: equipe
+      group_by: [alertname]
+      group_wait: 1s                 # production : 30s
+      group_interval: 5s             # production : 5m
+      repeat_interval: 1h
+      routes: [{ matchers: [alertname = "Veilleur"], receiver: exterieur }]
+    # Une page en cours rend le ticket inutile.
+    inhibit_rules:
+      - source_matchers: [gravite = "page"]
+        target_matchers: [gravite = "ticket"]
+    receivers:
+      - name: equipe
+        webhook_configs: [{ url: "http://recepteur:8080/alerte", send_resolved: true }]
+      - name: exterieur              # production : un service hors du cluster, qui s'inquiète du silence
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: alertmanager, namespace: lab-61 }
+spec:
+  selector: { matchLabels: { app: alertmanager } }
+  template:
+    metadata: { labels: { app: alertmanager } }
+    spec:
+      terminationGracePeriodSeconds: 0
+      automountServiceAccountToken: false
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.35.1
+          args: [--config.file=/conf/alertmanager.yml, --storage.path=/tmp, "--cluster.listen-address="]
+          readinessProbe: { httpGet: { path: /-/ready, port: 9093 }, periodSeconds: 1 }
+          resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+          volumeMounts: [{ name: conf, mountPath: /conf }]
+      volumes: [{ name: conf, configMap: { name: alertmanager } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: alertmanager, namespace: lab-61 }
+spec: { selector: { app: alertmanager }, ports: [{ port: 9093 }] }
+---
+# Tient lieu de téléphone d'astreinte : il écrit ce qu'il reçoit.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: recepteur, namespace: lab-61 }
+spec:
+  selector: { matchLabels: { app: recepteur } }
+  template:
+    metadata: { labels: { app: recepteur } }
+    spec:
+      terminationGracePeriodSeconds: 0
+      automountServiceAccountToken: false
+      containers:
+        - name: recepteur
+          image: python:3.14.11-alpine
+          command: [python3, -I, /code/boutique.py]
+          readinessProbe: { httpGet: { path: /sante, port: 8080 }, periodSeconds: 1 }
+          resources: { requests: { cpu: 10m, memory: 24Mi }, limits: { memory: 64Mi } }
+          volumeMounts: [{ name: code, mountPath: /code }]
+      volumes: [{ name: code, configMap: { name: boutique } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: recepteur, namespace: lab-61 }
+spec: { selector: { app: recepteur }, ports: [{ port: 8080 }] }

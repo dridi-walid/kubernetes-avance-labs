@@ -38,7 +38,7 @@ kind_up() { # kind_up <nom> <image> <fichier-config>
   if [ -n "$(kind get clusters 2>/dev/null | grep -x "$PREFIX-$1")" ]; then
     info "cluster $PREFIX-$1 déjà présent"; kind get kubeconfig --name "$PREFIX-$1" >"$KUBECONFIG"; return
   fi
-  kind create cluster --name "$PREFIX-$1" --image "$2" --config "$3" --wait 120s
+  kind create cluster --name "$PREFIX-$1" --image "$2" --config "$3" --wait "${KIND_WAIT:-120s}"
 }
 kind_down() { kind delete cluster --name "$PREFIX-$1"; rm -f "$STATE_DIR/$1.kubeconfig"; }
 

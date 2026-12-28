@@ -1,0 +1,33 @@
+# front -> api -> base. Chaque flux demande deux accords : la sortie et l'entrée.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: front, namespace: lab-54 }
+spec:
+  podSelector: { matchLabels: { app: front } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: api } } }]
+      ports: [{ port: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: api, namespace: lab-54 }
+spec:
+  podSelector: { matchLabels: { app: api } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: front } } }]
+      ports: [{ port: 8080 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: base } } }]
+      ports: [{ port: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: base, namespace: lab-54 }
+spec:
+  podSelector: { matchLabels: { app: base } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: api } } }]
+      ports: [{ port: 8080 }]

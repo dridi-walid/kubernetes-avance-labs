@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: grafana, namespace: lab-62 }
+spec:
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: grafana } }
+  template:
+    metadata: { labels: { app: grafana } }
+    spec:
+      terminationGracePeriodSeconds: 5
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 472, fsGroup: 472, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: grafana
+          image: grafana/grafana:13.4.1
+          env:
+            - { name: GF_AUTH_ANONYMOUS_ENABLED, value: "true" }        # lab seulement : lecture sans compte
+            - { name: GF_AUTH_ANONYMOUS_ORG_ROLE, value: Editor }       # Editor : pour ouvrir Explore
+            - { name: GF_AUTH_DISABLE_LOGIN_FORM, value: "true" }
+            - { name: GF_USERS_DEFAULT_THEME, value: light }
+            - { name: GF_ANALYTICS_REPORTING_ENABLED, value: "false" }
+            - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false" }
+            - { name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false" }
+            - { name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true" }
+          readinessProbe: { httpGet: { path: /api/health, port: 3000 }, periodSeconds: 2 }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 640Mi } }
+          volumeMounts:
+            - { name: sources, mountPath: /etc/grafana/provisioning/datasources }
+            - { name: tableaux, mountPath: /etc/grafana/provisioning/dashboards }
+      volumes:
+        - { name: sources, configMap: { name: grafana, items: [{ key: sources.yaml, path: sources.yaml }] } }
+        - { name: tableaux, configMap: { name: grafana, items: [{ key: tableaux.yaml, path: tableaux.yaml }, { key: tableau.json, path: tableau.json }] } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: grafana, namespace: lab-62 }
+spec: { selector: { app: grafana }, ports: [{ port: 3000 }] }

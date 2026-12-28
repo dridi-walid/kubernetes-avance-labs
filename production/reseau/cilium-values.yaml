@@ -1,0 +1,42 @@
+# Cilium 1.20 sans kube-proxy :
+# helm install cilium cilium/cilium --version 1.20.6 -n kube-system -f cilium-values.yaml
+# À fixer avant d'installer kube-proxy : kubeadm init --skip-phases=addon/kube-proxy
+kubeProxyReplacement: true
+k8sServiceHost: api.prod.example.com    # sans kube-proxy, 10.96.0.1 ne répond pas encore
+k8sServicePort: 6443
+
+# Routage natif : pas d'encapsulation. Le réseau doit savoir router 10.244.0.0/16.
+routingMode: native
+ipv4NativeRoutingCIDR: 10.244.0.0/16
+autoDirectNodeRoutes: true              # nœuds sur le même segment. Sinon : BGP
+ipam: { mode: kubernetes }              # réutilise le podCIDR de chaque nœud
+
+bpf:
+  masquerade: true
+  mapDynamicSizeRatio: 0.005            # le double de la valeur par défaut
+  policyMapMax: 65536                   # par pod. À surveiller : cilium_bpf_map_pressure
+loadBalancer:
+  algorithm: maglev                     # même client, même pod, quel que soit le nœud d'entrée
+  mode: snat
+bandwidthManager: { enabled: true }     # débit maximal par pod, par annotation
+
+# Chaque label retenu multiplie les identités. On garde ceux des politiques, pas plus.
+# k8s-app est indispensable : c'est le label de CoreDNS, donc de toutes vos règles DNS.
+extraConfig:
+  labels: >-
+    k8s:app k8s:k8s-app k8s:equipe
+    k8s:io\.kubernetes\.pod\.namespace
+    k8s:io\.cilium\.k8s\.namespace\.labels\.environnement
+    k8s:io\.cilium\.k8s\.namespace\.labels\.kubernetes\.io/metadata\.name
+k8sClusterNetworkPolicy: { enabled: true }     # active cluster-network-policy.yaml
+
+operator: { replicas: 2, prometheus: { enabled: true } }
+prometheus: { enabled: true }
+rollOutCiliumPods: true
+# Un nœud à la fois.
+updateStrategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 1 } }
+hubble:
+  enabled: true
+  relay: { enabled: true }
+  metrics:
+    enabled: [dns, drop, tcp, "httpV2:exemplars=true"]

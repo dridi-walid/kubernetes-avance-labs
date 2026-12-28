@@ -1,0 +1,91 @@
+# Une paire de Prometheus par cluster, sans disque partagé. L'historique part vers un stockage central.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+  external_labels: { cluster: prod-paris-1, replica: "${POD_NAME}" }   # distingue la paire
+  # Garde-fous pour toutes les cibles. Au-delà, la cible entière est refusée : voir le lab 6.3.
+  sample_limit: 20000
+  label_limit: 40
+  label_value_length_limit: 512
+  scrape_native_histograms: true
+  always_scrape_classic_histograms: true       # le temps de migrer les tableaux de bord
+rule_files: [/etc/prometheus/regles/*.yaml]
+alerting:
+  alert_relabel_configs: [{ regex: replica, action: labeldrop }]       # pas d'alerte en double
+  alertmanagers:
+    - dns_sd_configs: [{ names: [_web._tcp.alertmanager.surveillance.svc.cluster.local] }]
+storage:
+  tsdb: { retention: { time: 48h, size: 80GB } }       # sur un disque de 100 Go
+remote_write:
+  - url: https://metriques.example.com/api/v1/push
+    send_native_histograms: true
+    queue_config: { max_shards: 30, max_samples_per_send: 5000 }
+    write_relabel_configs:                             # le détail par conteneur reste ici, 48 h
+      - { source_labels: [__name__], regex: "container_.*|kubelet_runtime_.*", action: drop }
+
+scrape_configs:
+  - job_name: applications                             # inscription par annotation
+    kubernetes_sd_configs: [{ role: pod }]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+        regex: "true"
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_phase]
+        regex: Pending|Succeeded|Failed
+        action: drop
+      - source_labels:
+          - __meta_kubernetes_pod_ip
+          - __meta_kubernetes_pod_annotation_prometheus_io_port
+        regex: (.+);(\d+)
+        replacement: $1:$2
+        target_label: __address__
+      - { source_labels: [__meta_kubernetes_pod_label_app], target_label: job }
+      - { source_labels: [__meta_kubernetes_namespace], target_label: namespace }
+      - { source_labels: [__meta_kubernetes_pod_name], target_label: pod }
+
+  - job_name: apiserver
+    sample_limit: 100000
+    scheme: https
+    authorization: &jeton { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
+    tls_config: &ca { ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt, server_name: kubernetes }
+    kubernetes_sd_configs: &api [{ role: endpointslice, namespaces: { names: [default] } }]
+    relabel_configs: &garde-api
+      - { source_labels: [__meta_kubernetes_service_name], regex: kubernetes, action: keep }
+    metric_relabel_configs:                            # plus de la moitié des séries, jamais regardées
+      - source_labels: [__name__]
+        regex: apiserver_(response_sizes|watch_events_sizes|request_body_size_bytes)_.*|etcd_request_duration_.*
+        action: drop
+  - job_name: apiserver-slis                           # une mesure par contrôle de santé
+    scrape_interval: 10s
+    metrics_path: /metrics/slis
+    scheme: https
+    authorization: *jeton
+    tls_config: *ca
+    kubernetes_sd_configs: *api
+    relabel_configs: *garde-api
+
+  - job_name: etcd                                     # demande --listen-metrics-urls=http://0.0.0.0:2381
+    kubernetes_sd_configs: &kube-system [{ role: pod, namespaces: { names: [kube-system] } }]
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_pod_label_component], regex: etcd, action: keep }
+      - { source_labels: [__meta_kubernetes_pod_ip], replacement: "$1:2381", target_label: __address__ }
+  - job_name: coredns
+    kubernetes_sd_configs: *kube-system
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_pod_label_k8s_app], regex: kube-dns, action: keep }
+      - { source_labels: [__meta_kubernetes_pod_container_port_name], regex: metrics, action: keep }
+
+  - job_name: kubelet
+    scheme: https
+    authorization: *jeton
+    tls_config: &ca-noeud { ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt }   # serverTLSBootstrap
+    kubernetes_sd_configs: [{ role: node }]
+  - job_name: conteneurs
+    sample_limit: 50000
+    metrics_path: /metrics/cadvisor
+    scheme: https
+    authorization: *jeton
+    tls_config: *ca-noeud
+    kubernetes_sd_configs: [{ role: node }]
+    metric_relabel_configs:
+      - { source_labels: [__name__], regex: container_(tasks_state|memory_failures_total|blkio.*), action: drop }

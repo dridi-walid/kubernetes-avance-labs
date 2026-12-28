@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: alloy, namespace: lab-62 }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: alloy, namespace: lab-62 }
+rules: [{ apiGroups: [""], resources: [pods], verbs: [get, list, watch] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: alloy, namespace: lab-62 }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: alloy }
+subjects: [{ kind: ServiceAccount, name: alloy, namespace: lab-62 }]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: { name: alloy, namespace: lab-62 }
+spec:
+  selector: { matchLabels: { app: alloy } }
+  template:
+    metadata: { labels: { app: alloy } }
+    spec:
+      serviceAccountName: alloy
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.23.0
+          args: [run, --disable-reporting, --storage.path=/positions, "--server.http.listen-addr=0.0.0.0:12345", /conf/config.alloy]
+          env: [{ name: NOEUD, valueFrom: { fieldRef: { fieldPath: spec.nodeName } } }]
+          readinessProbe: { httpGet: { path: /-/ready, port: 12345 }, periodSeconds: 2 }
+          securityContext: { runAsUser: 0, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL], add: [DAC_READ_SEARCH] } }
+          resources: { requests: { cpu: 50m, memory: 96Mi }, limits: { memory: 384Mi } }
+          volumeMounts:
+            - { name: conf, mountPath: /conf }
+            - { name: journaux, mountPath: /var/log/pods, readOnly: true }
+            - { name: positions, mountPath: /positions }          # où reprendre la lecture après un redémarrage
+      volumes:
+        - { name: conf, configMap: { name: alloy } }
+        - { name: journaux, hostPath: { path: /var/log/pods } }
+        - { name: positions, hostPath: { path: /var/lib/lab-62-alloy, type: DirectoryOrCreate } }

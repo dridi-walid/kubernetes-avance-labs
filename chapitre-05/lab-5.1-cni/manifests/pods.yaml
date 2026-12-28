@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Pod
+metadata: { name: a, namespace: lab-51, labels: { app: a } }
+spec:
+  nodeName: __NOEUD1__
+  terminationGracePeriodSeconds: 0
+  containers: [{ name: c, image: "busybox:1.38.0", command: [sleep, infinity] }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: b, namespace: lab-51, labels: { app: b } }
+spec:
+  nodeName: __NOEUD1__
+  terminationGracePeriodSeconds: 0
+  containers: [{ name: c, image: "busybox:1.38.0", command: [sleep, infinity] }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: loin, namespace: lab-51, labels: { app: loin } }
+spec:
+  nodeName: __NOEUD2__
+  terminationGracePeriodSeconds: 0
+  containers: [{ name: c, image: "busybox:1.38.0", command: [sleep, infinity] }]

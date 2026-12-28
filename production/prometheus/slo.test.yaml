@@ -1,0 +1,36 @@
+# promtool test rules slo.test.yaml : les alertes se testent comme du code.
+rule_files: [slo.yaml]
+evaluation_interval: 1m
+group_eval_order: [slo-paiement-mesures, slo-alertes]     # sinon l'ordre varie, et les valeurs aussi
+tests:
+  - name: panne franche, 5 % d'erreurs pendant une heure
+    interval: 1m
+    input_series:
+      - { series: 'http_requests_total{job="paiement",code="200"}', values: '0+5700x120' }
+      - { series: 'http_requests_total{job="paiement",code="500"}', values: '0x60 0+300x60' }
+    alert_rule_test:
+      - { eval_time: 58m, alertname: BudgetErreurRapide, exp_alerts: [] }
+      - eval_time: 90m
+        alertname: BudgetErreurRapide
+        exp_alerts:
+          - exp_labels: { service: paiement, gravite: page }
+            exp_annotations: { resume: 'paiement : 2.481% en échec', guide: 'https://guides.example.com/slo/paiement' }
+  - name: bruit de fond, 0,05 % d'erreurs
+    interval: 1m
+    input_series:
+      - { series: 'http_requests_total{job="paiement",code="200"}', values: '0+9995x180' }
+      - { series: 'http_requests_total{job="paiement",code="500"}', values: '0+5x180' }
+    alert_rule_test:
+      - { eval_time: 3h, alertname: BudgetErreurRapide, exp_alerts: [] }
+      - { eval_time: 3h, alertname: BudgetErreurLent, exp_alerts: [] }
+  - name: le service disparaît
+    interval: 1m
+    input_series:
+      - { series: 'http_requests_total{job="paiement",code="200"}', values: '0+6000x30 stale' }
+      - { series: 'http_requests_total{job="paiement",code="500"}', values: '0+0x30 stale' }
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: ServiceSansMesure
+        exp_alerts:
+          - exp_labels: { service: paiement, gravite: page }
+            exp_annotations: { resume: 'Plus aucune mesure pour paiement', guide: 'https://guides.example.com/slo/absence' }

@@ -1,0 +1,7 @@
+# Tout est interdit, dans les deux sens, pour tous les pods du namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: refus, namespace: lab-54 }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]

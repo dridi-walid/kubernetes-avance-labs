@@ -1,0 +1,12 @@
+# Le même petit serveur pour tous : HTTP sur 8080, écho sur 9000.
+apiVersion: v1
+kind: Pod
+metadata: { name: __NOM__, namespace: __NS__, labels: { app: __NOM__ } }
+spec:
+  terminationGracePeriodSeconds: 0
+  containers:
+    - name: c
+      image: busybox:1.38.0
+      command: [sh, -c, "mkdir -p /www; echo ok >/www/index.html; nc -lk -p 9000 -e cat & exec httpd -f -p 8080 -h /www"]
+      readinessProbe: { httpGet: { port: 8080 }, periodSeconds: 1 }
+      resources: { requests: { cpu: 10m, memory: 8Mi }, limits: { memory: 32Mi } }

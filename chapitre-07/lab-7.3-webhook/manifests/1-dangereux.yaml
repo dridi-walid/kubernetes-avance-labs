@@ -1,0 +1,15 @@
+# Quatre erreurs courantes : il surveille son propre namespace, il bloque en cas de panne, il laisse
+# dix secondes à chaque appel (valeur par défaut), et il oublie UPDATE : l'image se change après coup.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata: { name: lab-73-catalogue }
+webhooks:
+  - name: catalogue.lab-73.kav.example
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    failurePolicy: Fail
+    clientConfig:
+      service: { name: catalogue, namespace: lab-73-webhook, path: /valider }
+      caBundle: __CA__
+    namespaceSelector: { matchLabels: { kav.example/lab: "7.3" } }     # les DEUX namespaces du lab
+    rules: [{ apiGroups: [""], apiVersions: [v1], operations: [CREATE], resources: [pods] }]

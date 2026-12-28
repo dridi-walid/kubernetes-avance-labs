@@ -1,0 +1,47 @@
+# Politiques lues sur le disque de l'API server. Aucun droit RBAC ne permet de les retirer.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: pas-de-privilege.static.k8s.io }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods, pods/ephemeralcontainers] }
+  variables:
+    - name: conteneurs
+      expression: >-
+        object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([])
+  validations:
+    - expression: "variables.conteneurs.all(c, c.?securityContext.?privileged.orValue(false) == false)"
+      message: "conteneur privilégié interdit par la plateforme"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: pas-de-privilege.static.k8s.io }
+spec:
+  policyName: pas-de-privilege.static.k8s.io
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchExpressions: [{ key: kubernetes.io/metadata.name, operator: NotIn, values: [kube-system] }]
+---
+# Une politique de l'API ne peut pas protéger les politiques. Une politique sur disque, si.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: politiques-protegees.static.k8s.io }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [admissionregistration.k8s.io]
+        apiVersions: ["*"]
+        operations: [UPDATE, DELETE]
+        resources: ["*"]
+  validations:
+    - expression: "oldObject.metadata.?labels[?'kav.example/protege'].orValue('') != 'oui'"
+      message: "politique protégée : modifiez-la par le dépôt de la plateforme"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: politiques-protegees.static.k8s.io }
+spec: { policyName: politiques-protegees.static.k8s.io, validationActions: [Deny] }

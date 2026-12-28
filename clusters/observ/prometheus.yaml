@@ -1,0 +1,53 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: prometheus, namespace: __NS__ }
+---
+# Le strict nécessaire : découvrir, et lire des métriques. Jamais nodes/proxy.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: __NS__-prometheus }
+rules:
+  - { apiGroups: [""], resources: [nodes, pods, services], verbs: [get, list, watch] }
+  - { apiGroups: [discovery.k8s.io], resources: [endpointslices], verbs: [get, list, watch] }
+  - { apiGroups: [""], resources: [nodes/metrics], verbs: [get] }
+  - { nonResourceURLs: [/metrics, /metrics/slis], verbs: [get] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: __NS__-prometheus }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: __NS__-prometheus }
+subjects: [{ kind: ServiceAccount, name: prometheus, namespace: __NS__ }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: prometheus, namespace: __NS__ }
+spec:
+  selector: { app: prometheus }
+  ports: [{ port: 9090 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: prometheus, namespace: __NS__ }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: prometheus } }
+  template:
+    metadata: { labels: { app: prometheus } }
+    spec:
+      serviceAccountName: prometheus
+      terminationGracePeriodSeconds: 5
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, fsGroup: 65534, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: prometheus
+          image: quay.io/prometheus/prometheus:v3.17.0
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --enable-feature=exemplar-storage
+          ports: [{ containerPort: 9090 }]
+          readinessProbe: { httpGet: { path: /-/ready, port: 9090 }, periodSeconds: 1 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { memory: 512Mi } }
+          volumeMounts: [{ name: conf, mountPath: /etc/prometheus }, { name: donnees, mountPath: /prometheus }]
+      volumes: [{ name: conf, configMap: { name: prometheus } }, { name: donnees, emptyDir: {} }]

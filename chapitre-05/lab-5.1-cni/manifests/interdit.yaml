@@ -1,0 +1,7 @@
+# Personne ne doit joindre b. Encore faut-il que quelqu'un applique la règle.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: interdit }
+spec:
+  podSelector: { matchLabels: { app: b } }
+  policyTypes: [Ingress]

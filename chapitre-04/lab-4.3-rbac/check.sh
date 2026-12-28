@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+. "$(cd "$(dirname "$0")/../.." && pwd)/lib/common.sh"
+use_cluster acces; T="$STATE_DIR/lab-4.3"
+check "le jeton désigne son destinataire et son pod" grep -q '"pod": "caisse"' "$T/contenu"
+check_eq "un jeton destiné au coffre est refusé par l'API" 401 "$(cat "$T/mauvaise-audience")"
+check_eq "jeton lié à un pod vivant" 200 "$(cat "$T/pod-vivant")"
+check_eq "jeton lié à un pod supprimé" 401 "$(cat "$T/pod-supprime")"
+check "Dalia ne lit pas les Secrets" grep -q 'Forbidden' "$T/secret"
+check "elle ne peut pas créer un rôle plus fort qu'elle" grep -q 'attempting to grant RBAC permissions not currently held' "$T/escalade"
+check "elle ne peut pas se lier à cluster-admin" grep -q 'attempting to grant RBAC permissions not currently held' "$T/liaison"
+check "sans le verbe bind, la délégation échoue" grep -qi 'forbidden' "$T/bind-avant"
+check_eq "avec bind, Émile reçoit le rôle" yes "$(cat "$T/emile")"
+check "le rôle composé contient les configmaps" grep -q configmaps "$T/agrege"
+check_eq "le détour par un pod révèle le Secret" "FR76-SECRET" "$(cat "$T/detour")"
+check "le support liste les pods au nom de Dalia" grep -q detour "$T/support-liste"
+check "le support ne supprime rien au nom de Dalia" grep -qi 'forbidden' "$T/support-supprime"
+finish

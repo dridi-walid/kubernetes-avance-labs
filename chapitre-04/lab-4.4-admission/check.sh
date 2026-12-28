@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+. "$(cd "$(dirname "$0")/../.." && pwd)/lib/common.sh"
+use_cluster acces; T="$STATE_DIR/lab-4.4"
+check "le Deployment n'a reçu qu'un avertissement" grep -q 'Warning: would violate PodSecurity' "$T/avertissement"
+check "ses pods ont été refusés" grep -q 'violates PodSecurity "restricted:v1.37"' "$T/evenement"
+check_eq "la politique a rendu le pod conforme" 1 "$(kubectl -n lab-44 get deployment nu -o jsonpath='{.status.readyReplicas}')"
+check "capacités retirées, profil seccomp posé" grep -q 'RuntimeDefault.*"drop":\["ALL"\]' "$T/complete"
+check "sans LimitRange, le quota refuse" grep -q 'must specify' "$T/sans-valeurs"
+check_eq "avec LimitRange, les valeurs sont remplies" '{"limits":{"memory":"64Mi"},"requests":{"cpu":"50m","memory":"32Mi"}}' "$(cat "$T/defaut")"
+check_eq "le quota n'a pas été dépassé d'une unité" 10 "$(wc -l <"$T/configmaps" | tr -d ' ')"
+check "la politique sur disque refuse un pod privilégié" grep -q 'pas-de-privilege.static.k8s.io' "$T/statique"
+check_eq "elle n'apparaît pas dans l'API" 0 "$(cat "$T/visibles")"
+check "un administrateur ne peut pas supprimer la politique protégée" grep -q 'politique protégée' "$T/protegee"
+check_eq "le fichier retiré, la suppression a été acceptée" 0 "$(cat "$T/retiree")"
+finish

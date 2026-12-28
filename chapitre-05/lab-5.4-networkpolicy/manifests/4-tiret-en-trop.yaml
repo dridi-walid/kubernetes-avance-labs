@@ -1,0 +1,13 @@
+# Intention : laisser « collecte », du namespace voisin, lire l'API.
+# Deux éléments dans « from » : c'est un OU. Tout le namespace voisin entre.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: collecte, namespace: lab-54 }
+spec:
+  podSelector: { matchLabels: { app: api } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: lab-54-autre } }
+        - podSelector: { matchLabels: { app: collecte } }
+      ports: [{ port: 8080 }]

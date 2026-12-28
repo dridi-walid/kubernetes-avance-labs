@@ -1,0 +1,31 @@
+# Kyverno 1.20 : seules les images signées par NOTRE chaîne d'intégration entrent en production.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata: { name: images-signees }
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration: { timeoutSeconds: 10 }     # la vérification appelle le registre
+  matchConstraints:
+    namespaceSelector: { matchLabels: { environnement: production } }
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]      # l'image d'un pod se change après coup
+        resources: [pods, pods/ephemeralcontainers]
+  matchImageReferences: [{ glob: "registre.example.com/*" }]
+  # Remplace le tag par l'empreinte vérifiée.
+  validationConfigurations: { mutateDigest: true, required: true, verifyDigest: true }
+  attestors:
+    - name: integration
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: "^https://github.com/exemple/.+/publier.yml@refs/heads/main$"
+        ctlog: { url: "https://rekor.sigstore.dev" }
+  validations:
+    - expression: >-
+        (images.containers + images.initContainers + images.ephemeralContainers)
+        .map(i, verifyImageSignatures(i, [attestors.integration])).all(n, n > 0)
+      message: image non signée par la chaîne d'intégration

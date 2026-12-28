@@ -1,0 +1,22 @@
+# Première version de l'API. Le schéma est minimal, c'est lui qui est stocké.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: { name: boutiques.lab-71.kav.example }
+spec:
+  group: lab-71.kav.example
+  scope: Namespaced
+  names: { kind: Boutique, plural: boutiques, singular: boutique }
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                domaine: { type: string }
+                replicas: { type: integer }
+                niveau: { type: string }

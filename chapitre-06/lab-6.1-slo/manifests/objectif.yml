@@ -1,0 +1,26 @@
+# Objectif : 99,9 % des requêtes réussissent sur 30 jours. Budget d'erreur : 0,1 %.
+# Fenêtres du lab : 1 min et 5 s-10 s. En production : 1 h et 5 min (voir production/prometheus/slo.yaml).
+groups:
+  - name: objectif-boutique
+    rules:
+      - { record: "boutique:erreurs:ratio_10s", expr: 'sum(rate(boutique_requetes_total{code=~"5.."}[10s])) / sum(rate(boutique_requetes_total[10s]))' }
+      - { record: "boutique:erreurs:ratio_1m", expr: 'sum(rate(boutique_requetes_total{code=~"5.."}[1m])) / sum(rate(boutique_requetes_total[1m]))' }
+      # Le budget de 30 jours partirait en 2 jours : on réveille quelqu'un.
+      - alert: BudgetBruleVite
+        expr: 'boutique:erreurs:ratio_1m > 14.4 * 0.001 and boutique:erreurs:ratio_10s > 14.4 * 0.001'
+        labels: { gravite: page }
+        annotations: { resume: 'La boutique échoue pour {{ $value | humanizePercentage }} des requêtes', guide: https://guides.example/boutique/erreurs }
+      # Le budget s'use trop vite, sans urgence : un ticket pour demain.
+      - alert: BudgetBruleLentement
+        expr: 'boutique:erreurs:ratio_1m > 2 * 0.001 and boutique:erreurs:ratio_10s > 2 * 0.001'
+        for: 10s
+        labels: { gravite: ticket }
+        annotations: { resume: 'Taux d’échec anormal : {{ $value | humanizePercentage }}', guide: https://guides.example/boutique/erreurs }
+      # Une application absente ne renvoie aucune erreur. Il faut le dire autrement.
+      - alert: BoutiqueInvisible
+        expr: 'absent(up{job="boutique"} == 1)'
+        for: 5s
+        labels: { gravite: page }
+        annotations: { resume: Aucune mesure de la boutique, guide: https://guides.example/boutique/absente }
+      # Toujours active : si elle cesse d'arriver, c'est la surveillance qui est en panne.
+      - { alert: Veilleur, expr: vector(1), labels: { gravite: aucune }, annotations: { resume: La chaîne d'alerte fonctionne } }

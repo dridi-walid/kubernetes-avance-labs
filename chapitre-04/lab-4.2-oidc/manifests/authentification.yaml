@@ -1,0 +1,29 @@
+apiVersion: apiserver.config.k8s.io/v1
+kind: AuthenticationConfiguration
+anonymous:
+  enabled: true
+  conditions:
+    - path: /livez
+    - path: /readyz
+    - path: /healthz
+    - path: /api/v1/namespaces/kube-public/configmaps/cluster-info
+jwt:
+  - issuer:
+      url: __EMETTEUR__
+      audiences: [kubernetes]      # un jeton émis pour une autre application est refusé
+      certificateAuthority: |
+__CA__
+    claimValidationRules:
+      - expression: "claims.exp - claims.iat <= 3600"
+        message: "un jeton ne peut pas valoir plus d'une heure"
+      - expression: "claims.?email_verified.orValue(false) == true"
+        message: "adresse non vérifiée"
+    claimMappings:
+      username: { claim: email, prefix: "oidc:" }
+      groups: { claim: groups, prefix: "oidc:" }
+      uid: { claim: sub }          # stable même si l'adresse change
+    userValidationRules:
+      - expression: >-
+          !user.username.startsWith('system:') &&
+          user.groups.all(g, !g.startsWith('system:'))
+        message: "préfixe system: réservé"

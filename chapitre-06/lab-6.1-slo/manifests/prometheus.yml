@@ -1,0 +1,26 @@
+# Le lab compresse le temps : une seconde ici vaut une minute en production.
+global: { scrape_interval: 2s, evaluation_interval: 2s }
+rule_files: [/etc/prometheus/objectif.yml]
+alerting:
+  alertmanagers: [{ static_configs: [{ targets: ["alertmanager:9093"] }] }]
+storage: { tsdb: { retention: { time: 6h, size: 256MB } } }
+scrape_configs:
+  - job_name: boutique
+    kubernetes_sd_configs: [{ role: pod, namespaces: { own_namespace: true } }]
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_pod_label_app], regex: boutique, action: keep }
+      - { source_labels: [__meta_kubernetes_pod_name], target_label: pod }
+  - job_name: kubelet
+    scrape_interval: 10s
+    scheme: https
+    authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
+    tls_config: { insecure_skip_verify: true }     # kind : certificat auto-signé. En production : serverTLSBootstrap (chapitre 3)
+    kubernetes_sd_configs: [{ role: node }]
+  - job_name: apiserver
+    scrape_interval: 10s
+    scheme: https
+    metrics_path: /metrics/slis                    # quelques séries utiles, au lieu de dizaines de milliers
+    authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
+    tls_config: { ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt, server_name: kubernetes.default.svc }
+    kubernetes_sd_configs: [{ role: endpointslice, namespaces: { names: [default] } }]
+    relabel_configs: [{ source_labels: [__meta_kubernetes_service_name], regex: kubernetes, action: keep }]

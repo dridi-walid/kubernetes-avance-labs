@@ -1,0 +1,11 @@
+# « Tout ce qui commence par /apis/lab-74.kav.example/v1, envoyez-le à ce Service. »
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata: { name: v1.lab-74.kav.example }
+spec:
+  group: lab-74.kav.example
+  version: v1
+  groupPriorityMinimum: 1000
+  versionPriority: 15
+  caBundle: __CA__
+  service: { name: couts, namespace: lab-74, port: 443 }

@@ -1,0 +1,10 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: lecture-couts, namespace: lab-74 }
+rules: [{ apiGroups: [lab-74.kav.example], resources: [couts], verbs: [get, list] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: dalia, namespace: lab-74 }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: lecture-couts }
+subjects: [{ apiGroup: rbac.authorization.k8s.io, kind: User, name: dalia }]

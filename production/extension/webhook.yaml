@@ -1,0 +1,85 @@
+# Un webhook d'admission qui ne doit jamais arrêter le cluster. Certificats : cert-manager.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: plateforme-admission
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.37
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: catalogue, namespace: plateforme-admission, labels: { app: catalogue, equipe: plateforme } }
+spec:
+  replicas: 3
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector: { matchLabels: { app: catalogue } }
+  template:
+    metadata: { labels: { app: catalogue } }
+    spec:
+      priorityClassName: system-cluster-critical        # démarre avant ce qu'il contrôle
+      automountServiceAccountToken: false
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: &catalogue { matchLabels: { app: catalogue } }
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector: *catalogue
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: webhook
+          image: registre.example.com/plateforme/catalogue@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          ports: [{ name: https, containerPort: 8443 }]
+          readinessProbe: { httpGet: { path: /pret, port: https, scheme: HTTPS }, periodSeconds: 5 }
+          lifecycle: { preStop: { sleep: { seconds: 10 } } }     # finir les appels en cours
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { memory: 256Mi } }
+          volumeMounts: [{ name: tls, mountPath: /tls, readOnly: true }]
+      volumes: [{ name: tls, secret: { secretName: catalogue-tls } }]      # renouvelé par cert-manager, relu à chaud
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: catalogue, namespace: plateforme-admission }
+spec: { minAvailable: 2, unhealthyPodEvictionPolicy: AlwaysAllow, selector: { matchLabels: { app: catalogue } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: catalogue, namespace: plateforme-admission }
+spec: { selector: { app: catalogue }, trafficDistribution: PreferSameZone, ports: [{ port: 443, targetPort: https }] }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: catalogue
+  annotations: { cert-manager.io/inject-ca-from: plateforme-admission/catalogue }  # caBundle
+webhooks:
+  - name: catalogue.plateforme.example.com
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    failurePolicy: Fail
+    timeoutSeconds: 2
+    matchPolicy: Equivalent
+    clientConfig:
+      service: { name: catalogue, namespace: plateforme-admission, path: /valider }
+    namespaceSelector:                                  # jamais kube-system, jamais lui-même
+      matchLabels: { environnement: production }
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, plateforme-admission]
+    matchConditions:
+      # Les pods statiques, déclarés par le kubelet lui-même.
+      - name: hors-pods-statiques
+        expression: "!('system:nodes' in request.userInfo.groups)"
+      # Un label ou un finaliseur ne concerne pas ce webhook. Un changement d'image, si.
+      - name: spec-nouvelle
+        expression: "oldObject == null || object.spec != oldObject.spec"
+    rules:                                # UPDATE : l'image d'un pod se change après coup
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+        scope: Namespaced

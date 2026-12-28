@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: caisse, namespace: lab-43 }
+automountServiceAccountToken: false    # pas de jeton d'API par défaut
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: caisse, namespace: lab-43 }
+spec:
+  serviceAccountName: caisse
+  terminationGracePeriodSeconds: 0
+  containers:
+    - name: app
+      image: busybox:1.38.0
+      command: [sleep, infinity]
+      volumeMounts: [{ name: coffre, mountPath: /var/run/jetons, readOnly: true }]
+  volumes:
+    - name: coffre
+      projected:
+        sources:
+          - serviceAccountToken:
+              { path: coffre, audience: coffre.kav.example, expirationSeconds: 600 }

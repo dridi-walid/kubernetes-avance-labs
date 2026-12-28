@@ -1,0 +1,38 @@
+# Une application qui met l'identifiant du client dans un label. Une série par client.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: bavarde, namespace: lab-63 }
+data:
+  bavarde.py: |
+    import http.server, os
+    N = int(os.environ["CLIENTS"])
+    PAGE = "# TYPE bavarde_requetes_total counter\n" + "".join(
+        f'bavarde_requetes_total{{client="c-{i:06d}",route="/panier"}} {i}\n' for i in range(N)) + (
+        "# TYPE bavarde_erreurs_total counter\n" 'bavarde_erreurs_total{route="/panier"} 3\n')
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.send_header("Content-Type", "text/plain; version=0.0.4"); self.end_headers()
+            self.wfile.write(PAGE.encode())
+        def log_message(self, *_): pass
+    http.server.ThreadingHTTPServer(("", 8080), H).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: bavarde, namespace: lab-63 }
+spec:
+  replicas: 0
+  selector: { matchLabels: { app: bavarde } }
+  template:
+    metadata: { labels: { app: bavarde } }
+    spec:
+      terminationGracePeriodSeconds: 0
+      automountServiceAccountToken: false
+      containers:
+        - name: bavarde
+          image: python:3.14.11-alpine
+          command: [python3, -I, /code/bavarde.py]
+          env: [{ name: CLIENTS, value: "50000" }]
+          readinessProbe: { httpGet: { path: /, port: 8080 }, periodSeconds: 1 }
+          resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 192Mi } }
+          volumeMounts: [{ name: code, mountPath: /code }]
+      volumes: [{ name: code, configMap: { name: bavarde } }]

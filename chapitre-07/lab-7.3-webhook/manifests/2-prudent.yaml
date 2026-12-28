@@ -1,0 +1,22 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata: { name: lab-73-catalogue }
+webhooks:
+  - name: catalogue.lab-73.kav.example
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    failurePolicy: Fail
+    timeoutSeconds: 1                  # une seconde : assez pour un service proche, supportable en panne
+    clientConfig:
+      service: { name: catalogue, namespace: lab-73-webhook, path: /valider }
+      caBundle: __CA__
+    namespaceSelector:
+      matchLabels: { kav.example/lab: "7.3" }
+      matchExpressions:                # jamais son propre namespace
+        - { key: kubernetes.io/metadata.name, operator: NotIn, values: [lab-73-webhook] }
+    matchConditions:                   # évaluées dans l'API server : autant d'appels réseau évités
+      - name: pas-les-images-kubernetes
+        expression: "!object.spec.containers.all(c, c.image.startsWith('registry.k8s.io/'))"
+      - name: spec-nouvelle            # un simple label ne déclenche pas d'appel
+        expression: oldObject == null || object.spec != oldObject.spec
+    rules: [{ apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods, pods/ephemeralcontainers] }]

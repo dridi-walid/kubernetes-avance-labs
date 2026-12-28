@@ -1,0 +1,12 @@
+global: { scrape_interval: 2s, evaluation_interval: 2s }
+storage:
+  tsdb: { retention: { time: 6h, size: 256MB } }
+  exemplars: { max_exemplars: 10000 }
+scrape_configs:
+  - job_name: boutique
+    kubernetes_sd_configs: [{ role: pod, namespaces: { own_namespace: true } }]
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_pod_label_app], regex: boutique, action: keep }
+      # Les mêmes noms de labels que dans Loki : c'est ce qui permet de passer de l'un à l'autre.
+      - { source_labels: [__meta_kubernetes_namespace], target_label: namespace }
+      - { source_labels: [__meta_kubernetes_pod_label_app], target_label: app }

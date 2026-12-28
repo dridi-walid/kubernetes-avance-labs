@@ -1,0 +1,38 @@
+# Des règles que les équipes ne peuvent pas défaire. Demande un plug-in réseau compatible.
+apiVersion: policy.networking.k8s.io/v1beta1
+kind: ClusterNetworkPolicy
+metadata: { name: garde-fous }
+spec:
+  tier: Admin                              # évalué AVANT les NetworkPolicy des équipes
+  priority: 10                             # le plus petit nombre passe en premier
+  subject: { namespaces: { matchLabels: { environnement: production } } }
+  ingress:
+    - name: surveillance-toujours-permise
+      action: Accept
+      from: [{ namespaces: { matchLabels: { kubernetes.io/metadata.name: surveillance } } }]
+    - name: jamais-depuis-les-essais
+      action: Deny
+      from: [{ namespaces: { matchLabels: { environnement: essai } } }]
+  egress:
+    - name: jamais-les-metadonnees-du-cloud
+      action: Deny
+      to: [{ networks: ["169.254.169.254/32"] }]
+    - name: dns-toujours-permis
+      action: Accept
+      to:
+        - pods:
+            namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+            podSelector: { matchLabels: { k8s-app: kube-dns } }
+      protocols:
+        - { udp: { destinationPort: { number: 53 } } }
+        - { tcp: { destinationPort: { number: 53 } } }
+---
+apiVersion: policy.networking.k8s.io/v1beta1
+kind: ClusterNetworkPolicy
+metadata: { name: fermeture-par-defaut }
+spec:
+  tier: Baseline                           # évalué APRÈS : une équipe peut ouvrir
+  priority: 100
+  subject: { namespaces: { matchLabels: { environnement: production } } }
+  ingress:
+    - { name: ferme-sauf-exception, action: Deny, from: [{ namespaces: {} }] }

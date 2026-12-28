@@ -1,0 +1,41 @@
+# Objectif : 99,9 % de requêtes réussies sur 30 jours. Budget d'erreur : 0,1 %.
+# Fenêtres et facteurs du SRE Workbook de Google, chapitre « Alerting on SLOs ».
+groups:
+  - name: slo-paiement-mesures
+    interval: 30s
+    rules:
+      - { record: "slo:erreurs:ratio_rate5m", labels: { service: paiement }, expr: 'sum(rate(http_requests_total{job="paiement",code=~"5.."}[5m])) / sum(rate(http_requests_total{job="paiement"}[5m]))' }
+      - { record: "slo:erreurs:ratio_rate30m", labels: { service: paiement }, expr: 'sum(rate(http_requests_total{job="paiement",code=~"5.."}[30m])) / sum(rate(http_requests_total{job="paiement"}[30m]))' }
+      - { record: "slo:erreurs:ratio_rate1h", labels: { service: paiement }, expr: 'sum(rate(http_requests_total{job="paiement",code=~"5.."}[1h])) / sum(rate(http_requests_total{job="paiement"}[1h]))' }
+      - { record: "slo:erreurs:ratio_rate6h", labels: { service: paiement }, expr: 'sum(rate(http_requests_total{job="paiement",code=~"5.."}[6h])) / sum(rate(http_requests_total{job="paiement"}[6h]))' }
+      - { record: "slo:erreurs:ratio_rate3d", labels: { service: paiement }, expr: 'sum(rate(http_requests_total{job="paiement",code=~"5.."}[3d])) / sum(rate(http_requests_total{job="paiement"}[3d]))' }
+      - { record: "slo:budget", labels: { service: paiement }, expr: vector(0.001) }
+
+  - name: slo-alertes
+    rules:
+      # 2 % du budget mensuel en une heure. Ou 5 % en six heures.
+      - alert: BudgetErreurRapide
+        expr: |
+          (slo:erreurs:ratio_rate1h > on (service) 14.4 * slo:budget
+            and slo:erreurs:ratio_rate5m > on (service) 14.4 * slo:budget)
+          or
+          (slo:erreurs:ratio_rate6h > on (service) 6 * slo:budget
+            and slo:erreurs:ratio_rate30m > on (service) 6 * slo:budget)
+        labels: { gravite: page }
+        annotations:
+          resume: '{{ $labels.service }} : {{ $value | humanizePercentage }} en échec'
+          guide: 'https://guides.example.com/slo/{{ $labels.service }}'
+      # 10 % du budget en trois jours : à traiter dans la journée.
+      - alert: BudgetErreurLent
+        expr: |
+          slo:erreurs:ratio_rate3d > on (service) slo:budget
+            and slo:erreurs:ratio_rate6h > on (service) slo:budget
+        labels: { gravite: ticket }
+        annotations:
+          resume: '{{ $labels.service }} consomme son budget plus vite que prévu'
+          guide: 'https://guides.example.com/slo/{{ $labels.service }}'
+      # Un service muet n'a aucune erreur.
+      - alert: ServiceSansMesure
+        expr: absent_over_time(slo:erreurs:ratio_rate5m{service="paiement"}[10m])
+        labels: { gravite: page }
+        annotations: { resume: 'Plus aucune mesure pour {{ $labels.service }}', guide: 'https://guides.example.com/slo/absence' }

@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: LimitRange
+metadata: { name: valeurs, namespace: lab-44-quota }
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 50m, memory: 32Mi }    # rempli si la requête manque
+      default: { memory: 64Mi }                     # limite par défaut. Pas de limite CPU.
+      max: { memory: 128Mi }
+      maxLimitRequestRatio: { memory: "2" }

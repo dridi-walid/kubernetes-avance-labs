@@ -1,0 +1,36 @@
+# Un Service sans adresse virtuelle : le DNS rend les pods un par un.
+apiVersion: v1
+kind: Service
+metadata: { name: base, namespace: lab-53 }
+spec:
+  clusterIP: None
+  selector: { app: base }
+  ports: [{ name: sql, port: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: base, namespace: lab-53 }
+spec:
+  serviceName: base
+  replicas: 2
+  podManagementPolicy: Parallel
+  selector: { matchLabels: { app: base } }
+  template:
+    metadata: { labels: { app: base } }
+    spec:
+      terminationGracePeriodSeconds: 0
+      containers:
+        - name: base
+          image: busybox:1.38.0
+          command: [sh, -c, "touch /tmp/pret; sleep infinity"]
+          readinessProbe: { exec: { command: [test, -f, /tmp/pret] }, periodSeconds: 1, failureThreshold: 1 }
+---
+# Le même ensemble vu par ses membres : les pods non prêts y figurent aussi.
+apiVersion: v1
+kind: Service
+metadata: { name: base-membres, namespace: lab-53 }
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: { app: base }
+  ports: [{ name: sql, port: 5432 }]

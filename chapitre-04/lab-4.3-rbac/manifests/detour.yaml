@@ -1,0 +1,13 @@
+# Dalia n'a aucun droit sur les Secrets. Elle a le droit de créer des pods.
+apiVersion: v1
+kind: Pod
+metadata: { name: detour, namespace: lab-43 }
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+    - name: lecture
+      image: busybox:1.38.0
+      command: [cat, /coffre/iban]
+      volumeMounts: [{ name: coffre, mountPath: /coffre }]
+  volumes: [{ name: coffre, secret: { secretName: banque } }]

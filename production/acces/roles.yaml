@@ -1,0 +1,74 @@
+# Trois métiers, trois rôles. Les groupes viennent de l'annuaire, avec le préfixe « oidc: ».
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: "plateforme:developpeur" }
+aggregationRule:                 # chaque produit installé ajoute ses règles, par un label
+  clusterRoleSelectors: [{ matchLabels: { plateforme.example.com/pour-developpeur: "true" } }]
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: "plateforme:developpeur-base"
+  labels: { plateforme.example.com/pour-developpeur: "true" }
+rules:
+  - apiGroups: ["", apps, batch, autoscaling, policy, networking.k8s.io, events.k8s.io]
+    resources: [pods, pods/log, services, configmaps, events, deployments, replicasets,
+                statefulsets, daemonsets, jobs, cronjobs, horizontalpodautoscalers,
+                poddisruptionbudgets, ingresses, networkpolicies]
+    verbs: [get, list, watch]
+  # Relancer, oui. Modifier, non : cela passe par le dépôt Git.
+  - { apiGroups: [apps], resources: [deployments/scale], verbs: [get, patch] }
+  - { apiGroups: [""], resources: [pods/eviction], verbs: [create] }
+---
+# L'astreinte agit au nom d'un développeur, dans les limites de l'astreinte ET du développeur.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: "plateforme:astreinte-identite" }
+rules:
+  # Devenir un membre de cette équipe, et d'aucune autre.
+  - apiGroups: [authentication.k8s.io]
+    resources: [groups]
+    resourceNames: ["oidc:equipe-paiement"]
+    verbs: ["impersonate:user-info"]
+  - { apiGroups: [authentication.k8s.io], resources: [users], verbs: ["impersonate:user-info"] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: "plateforme:astreinte-actions" }
+rules:
+  # Et n'y faire que cela.
+  - apiGroups: [""]
+    resources: [pods, pods/log]
+    verbs: ["impersonate-on:user-info:get", "impersonate-on:user-info:list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: "plateforme:astreinte-identite" }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "plateforme:astreinte-identite" }
+subjects: [{ apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:astreinte" }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: astreinte, namespace: paiement-prod }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "plateforme:astreinte-actions" }
+subjects: [{ apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:astreinte" }]
+---
+# La seule liaison globale : lire les noms des nœuds et des namespaces.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: "plateforme:reperage" }
+rules: [{ apiGroups: [""], resources: [nodes, namespaces], verbs: [get, list, watch] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: "plateforme:reperage" }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "plateforme:reperage" }
+subjects: [{ apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:ingenierie" }]
+---
+# Dans chaque namespace d'équipe : une RoleBinding vers le rôle commun, jamais de rôle écrit à la main.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: developpeurs, namespace: paiement-prod }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "plateforme:developpeur" }
+subjects: [{ apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:equipe-paiement" }]

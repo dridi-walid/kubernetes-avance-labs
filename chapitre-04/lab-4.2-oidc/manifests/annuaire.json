@@ -1,0 +1,4 @@
+{
+  "bruno": { "id": "u-1002", "email": "bruno@kav.example", "verifie": true, "groupes": ["equipe-paiement"], "actif": true },
+  "carole": { "id": "u-1003", "email": "carole@kav.example", "verifie": false, "groupes": ["equipe-paiement"], "actif": true }
+}

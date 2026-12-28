@@ -1,0 +1,13 @@
+# Un Deployment ordinaire, sans aucun réglage de sécurité.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: nu, namespace: lab-44, labels: { app: nu } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: nu } }
+  template:
+    metadata: { labels: { app: nu } }
+    spec:
+      terminationGracePeriodSeconds: 0
+      containers:
+        - { name: app, image: "busybox:1.38.0", command: [sleep, infinity] }

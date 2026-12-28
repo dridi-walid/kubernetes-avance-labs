@@ -1,0 +1,6 @@
+# Réécrit chaque objet dans la version stockée. Le contrôleur fait partie de Kubernetes.
+apiVersion: storagemigration.k8s.io/v1
+kind: StorageVersionMigration
+metadata: { name: lab-71-boutiques }
+spec:
+  resource: { group: lab-71.kav.example, resource: boutiques }

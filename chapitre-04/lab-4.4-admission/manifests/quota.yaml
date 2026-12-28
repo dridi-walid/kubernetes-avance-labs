@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ResourceQuota
+metadata: { name: equipe, namespace: lab-44-quota }
+spec:
+  hard:
+    requests.cpu: 500m
+    requests.memory: 256Mi
+    limits.memory: 512Mi
+    count/configmaps: "10"
+    count/services.loadbalancers: "0"

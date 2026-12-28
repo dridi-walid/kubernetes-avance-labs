@@ -1,0 +1,40 @@
+#!/bin/bash
+# Un plug-in CNI complet, en routage pur : pas de pont, pas de tunnel.
+# containerd l'appelle à chaque création et suppression de pod :
+#   en entrée  : des variables CNI_* et la configuration JSON sur stdin
+#   en sortie  : un résultat JSON sur stdout, ou une erreur JSON et un code non nul
+set -euo pipefail
+CONF="$(cat)"
+echo "$(date +%T) $CNI_COMMAND ${CNI_ARGS:-}" >>/var/log/kav-cni.log
+erreur() { jq -n --arg m "$1" '{cniVersion: "1.0.0", code: 100, msg: $m}'; exit 1; }
+ipam() { "$CNI_PATH/host-local" <<<"$CONF"; }          # adresses : délégué au plug-in officiel
+HOTE="kav${CNI_CONTAINERID:0:11}"                      # 15 caractères au plus pour une interface
+
+case "$CNI_COMMAND" in
+  VERSION) echo '{"cniVersion": "1.0.0", "supportedVersions": ["0.4.0", "1.0.0"]}' ;;
+
+  ADD)
+    IPS="$(ipam)" || erreur "plus d'adresse libre sur ce nœud"
+    ADRESSE="$(jq -r '.ips[0].address | split("/")[0]' <<<"$IPS")"
+    PASSERELLE="$(jq -r '.ips[0].gateway' <<<"$IPS")"
+    dans_pod() { nsenter --net="$CNI_NETNS" ip "$@"; }
+    # Un câble virtuel : un bout dans le pod, l'autre sur le nœud.
+    ip link add "$HOTE" type veth peer name "$CNI_IFNAME" netns "$(basename "$CNI_NETNS")"
+    dans_pod addr add "$ADRESSE/32" dev "$CNI_IFNAME"
+    dans_pod link set "$CNI_IFNAME" up
+    dans_pod route add "$PASSERELLE" dev "$CNI_IFNAME" scope link
+    dans_pod route add default via "$PASSERELLE"
+    # Côté nœud : la passerelle répond sur le câble, et une route mène au pod.
+    ip addr add "$PASSERELLE/32" dev "$HOTE"
+    ip link set "$HOTE" up
+    ip route replace "$ADRESSE/32" dev "$HOTE"
+    jq --arg h "$HOTE" --arg i "$CNI_IFNAME" --arg n "$CNI_NETNS" \
+      '. + {cniVersion: "1.0.0", interfaces: [{name: $h}, {name: $i, sandbox: $n}]} | .ips[0].interface = 1' <<<"$IPS" ;;
+
+  DEL)                                                 # doit réussir même si tout a déjà disparu
+    ipam || true
+    ip link del "$HOTE" 2>/dev/null || true ;;
+
+  CHECK) ip link show "$HOTE" >/dev/null 2>&1 || erreur "interface $HOTE absente" ;;
+  *) erreur "commande inconnue : $CNI_COMMAND" ;;
+esac

@@ -1,0 +1,55 @@
+# Trois namespaces, quatre pods : de quoi éprouver cluster-network-policy.yaml.
+apiVersion: v1
+kind: Namespace
+metadata: { name: prod, labels: { environnement: production } }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: essai, labels: { environnement: essai } }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: surveillance }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: web, namespace: prod, labels: { app: web } }
+spec:
+  terminationGracePeriodSeconds: 0
+  containers:
+    - { name: c, image: "busybox:1.38.0", command: [sh, -c, "echo ok >/tmp/index.html; httpd -f -p 8080 -h /tmp"] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: voisin, namespace: prod, labels: { app: voisin } }
+spec:
+  terminationGracePeriodSeconds: 0
+  containers: [{ name: c, image: "busybox:1.38.0", command: [sleep, infinity] }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: c, namespace: essai, labels: { app: c } }
+spec:
+  terminationGracePeriodSeconds: 0
+  containers: [{ name: c, image: "busybox:1.38.0", command: [sleep, infinity] }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: c, namespace: surveillance, labels: { app: c } }
+spec:
+  terminationGracePeriodSeconds: 0
+  containers: [{ name: c, image: "busybox:1.38.0", command: [sleep, infinity] }]
+---
+# Une équipe trop généreuse : tout le monde peut entrer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: ouvre, namespace: prod, labels: { essai: ouvre } }
+spec:
+  podSelector: { matchLabels: { app: web } }
+  ingress: [{ from: [{ podSelector: {} }, { namespaceSelector: {} }] }]
+---
+# Une équipe trop prudente : plus rien ne sort, pas même le DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: ferme, namespace: prod, labels: { essai: ferme } }
+spec: { podSelector: {}, policyTypes: [Egress] }

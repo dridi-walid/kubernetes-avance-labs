@@ -1,0 +1,43 @@
+# Peu d'alertes sur le cluster lui-même : celles qui précèdent une panne, et qu'on sait traiter.
+groups:
+  - name: cluster
+    rules:
+      - alert: ApiServerHorsObjectif
+        expr: |
+          sum(rate(apiserver_request_total{code=~"5.."}[5m])) / sum(rate(apiserver_request_total[5m])) > 0.01
+          and sum(rate(apiserver_request_total{code=~"5.."}[1h])) / sum(rate(apiserver_request_total[1h])) > 0.01
+        labels: { gravite: page }
+        annotations: { resume: "Plus de 1 % des requêtes à l'API échouent", guide: "https://guides.example.com/api/erreurs" }
+      # Un webhook lent ralentit toutes les écritures. Un webhook absent les bloque.
+      - alert: WebhookEnEchec
+        expr: sum by (name) (rate(apiserver_admission_webhook_rejection_count{error_type="calling_webhook_error"}[5m])) > 0
+        for: 5m
+        labels: { gravite: page }
+        annotations: { resume: "Le webhook {{ $labels.name }} ne répond plus", guide: "https://guides.example.com/api/webhook" }
+      # Au-delà de 10 ms pour écrire son journal, etcd risque de perdre son leader.
+      - alert: EtcdDisqueLent
+        expr: histogram_quantile(0.99, sum by (instance, le) (rate(etcd_disk_wal_fsync_duration_seconds_bucket[5m]))) > 0.01
+        for: 10m
+        labels: { gravite: ticket }
+        annotations: { resume: "etcd {{ $labels.instance }} : écriture à {{ $value | humanizeDuration }}", guide: "https://guides.example.com/etcd/disque" }
+      - alert: EtcdBientotPlein
+        expr: etcd_mvcc_db_total_size_in_bytes / etcd_server_quota_backend_bytes > 0.8
+        for: 10m
+        labels: { gravite: page }
+        annotations: { resume: "etcd {{ $labels.instance }} : {{ $value | humanizePercentage }} du quota", guide: "https://guides.example.com/etcd/quota" }
+      - alert: CertificatClientExpireBientot
+        expr: histogram_quantile(0.01, sum by (le) (rate(apiserver_client_certificate_expiration_seconds_bucket[5m]))) < 7 * 86400
+        labels: { gravite: ticket }
+        annotations: { resume: "Un client de l'API présente un certificat qui expire sous 7 jours", guide: "https://guides.example.com/certificats" }
+      - alert: DnsEnErreur
+        expr: sum(rate(coredns_dns_responses_total{rcode="SERVFAIL"}[5m])) / sum(rate(coredns_dns_responses_total[5m])) > 0.01
+        for: 5m
+        labels: { gravite: page }
+        annotations: { resume: "Plus de 1 % des réponses DNS en erreur", guide: "https://guides.example.com/dns" }
+      # PSI, publié par le kubelet : la part du temps où TOUT le nœud (id="/") attend la mémoire.
+      - alert: NoeudEtouffe
+        expr: rate(container_pressure_memory_stalled_seconds_total{id="/"}[5m]) > 0.1
+        for: 5m
+        labels: { gravite: ticket }
+        annotations: { resume: "{{ $labels.instance }} passe {{ $value | humanizePercentage }} de son temps à attendre la mémoire", guide: "https://guides.example.com/noeud/memoire" }
+      - { alert: Veilleur, expr: vector(1), labels: { gravite: aucune }, annotations: { resume: "La chaîne d'alerte fonctionne" } }

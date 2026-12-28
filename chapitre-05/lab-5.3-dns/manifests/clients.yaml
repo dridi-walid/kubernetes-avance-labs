@@ -1,0 +1,25 @@
+# Les réglages par défaut de Kubernetes, avec notre serveur DNS.
+apiVersion: v1
+kind: Pod
+metadata: { name: defaut, namespace: lab-53 }
+spec:
+  terminationGracePeriodSeconds: 0
+  dnsPolicy: None
+  dnsConfig:
+    nameservers: [__ESPION__]
+    searches: [lab-53.svc.cluster.local, svc.cluster.local, cluster.local]
+    options: [{ name: ndots, value: "5" }]
+  containers: [{ name: c, image: "nginx:1.30.9-alpine", command: [sleep, infinity] }]
+---
+# Le même pod, avec ndots à 2.
+apiVersion: v1
+kind: Pod
+metadata: { name: regle, namespace: lab-53 }
+spec:
+  terminationGracePeriodSeconds: 0
+  dnsPolicy: None
+  dnsConfig:
+    nameservers: [__ESPION__]
+    searches: [lab-53.svc.cluster.local, svc.cluster.local, cluster.local]
+    options: [{ name: ndots, value: "2" }]
+  containers: [{ name: c, image: "nginx:1.30.9-alpine", command: [sleep, infinity] }]

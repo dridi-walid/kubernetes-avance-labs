@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: Namespace
+metadata: { name: lab-72-operateur }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: annuaire, namespace: lab-72-operateur }     # tient lieu de serveur DNS extérieur
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: operateur-sites, namespace: lab-72-operateur }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: lab-72-operateur-sites }
+rules:
+  - { apiGroups: [lab-72.kav.example], resources: [sites], verbs: [get, list, watch, patch] }
+  - { apiGroups: [lab-72.kav.example], resources: [sites/status, sites/finalizers], verbs: [patch, update] }
+  - { apiGroups: [apps], resources: [deployments], verbs: [get, list, watch, create, patch] }
+  - { apiGroups: [""], resources: [configmaps, services], verbs: [get, list, watch, create, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: lab-72-operateur-sites }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: lab-72-operateur-sites }
+subjects: [{ kind: ServiceAccount, name: operateur-sites, namespace: lab-72-operateur }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: bail, namespace: lab-72-operateur }
+rules: [{ apiGroups: [coordination.k8s.io], resources: [leases], verbs: [get, create, update, patch] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: bail, namespace: lab-72-operateur }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: bail }
+subjects: [{ kind: ServiceAccount, name: operateur-sites, namespace: lab-72-operateur }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: operateur-sites, namespace: lab-72-operateur }
+spec:
+  replicas: 2                          # un actif, un en attente
+  selector: { matchLabels: { app: operateur-sites } }
+  template:
+    metadata: { labels: { app: operateur-sites } }
+    spec:
+      serviceAccountName: operateur-sites
+      terminationGracePeriodSeconds: 5
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: operateur
+          image: python:3.14.11-alpine
+          command: [python3, -I, /code/operateur.py]
+          env: [{ name: ESPACE, valueFrom: { fieldRef: { fieldPath: metadata.namespace } } }]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          resources: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 96Mi } }
+          volumeMounts: [{ name: code, mountPath: /code, readOnly: true }]
+      volumes: [{ name: code, configMap: { name: code } }]
